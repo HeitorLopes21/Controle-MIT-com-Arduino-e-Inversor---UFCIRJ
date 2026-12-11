@@ -1,0 +1,1583 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Controle MIT-Inversor</title>
+<style>
+:root{
+  --bg:#0a0e13; --panel:#111820; --inset:#0c1219; --line:#1f2b38; --line2:#2b3a4a;
+  --text:#e8eef4; --mut:#8a99aa; --dim:#5a6a7c;
+  --meas:#ff9f43; --sim:#45c8f1; --sp:#cfd8e1; --ok:#3ddc97; --bad:#ff6b6b; --acc:#45c8f1;
+  --mono:ui-monospace,"SF Mono","Cascadia Mono",Consolas,"DejaVu Sans Mono",monospace;
+  --sans:"Segoe UI",system-ui,-apple-system,"Helvetica Neue",Arial,sans-serif;
+}
+*{box-sizing:border-box}
+html,body{height:100%;margin:0}
+body{background:var(--bg);color:var(--text);font:14px/1.4 var(--sans);display:flex;flex-direction:column;height:100vh;overflow:hidden}
+button,input,select,textarea{font:inherit;color:inherit}
+header{display:flex;align-items:center;gap:10px;padding:8px 14px;border-bottom:1px solid var(--line);flex-wrap:wrap}
+header h1{font-size:17px;margin:0;font-weight:650}
+header .sp{flex:1}
+.tabs{display:flex;gap:2px;background:var(--inset);border:1px solid var(--line2);border-radius:9px;padding:3px}
+.tabs button{background:none;border:0;border-radius:7px;padding:6px 12px;cursor:pointer;color:var(--mut);font-weight:600}
+.tabs button.on{background:#223246;color:var(--text)}
+.status{display:flex;align-items:center;gap:7px;font-size:12.5px;color:var(--mut)}
+.dot{width:9px;height:9px;border-radius:50%;background:var(--dim)}
+.status.ok{color:var(--ok)} .status.ok .dot{background:var(--ok);box-shadow:0 0 8px var(--ok)}
+.status.bad{color:var(--bad)} .status.bad .dot{background:var(--bad)}
+.btn{background:#18222d;border:1px solid var(--line2);border-radius:7px;padding:7px 12px;cursor:pointer;white-space:nowrap}
+.btn:hover{background:#1f2c3a}
+.btn:disabled{opacity:.4;cursor:default}
+.btn.pri{background:#1668c7;border-color:#2b82e6}
+.btn.pri:hover{background:#1d77de}
+.btn.sm{padding:4px 9px;font-size:12px}
+select,input[type=number],input[type=text]{background:var(--inset);border:1px solid var(--line2);border-radius:6px;padding:5px 7px}
+input[type=number],input[type=text]{width:100%;font-family:var(--mono)}
+#warn{display:none;background:#3a1d1d;border-bottom:1px solid #6a2c2c;color:#ffc9c9;padding:8px 18px;font-size:13px}
+
+.page{flex:1;min-height:0;display:none;gap:14px;padding:14px 18px}
+.page.on{display:grid}
+#pgEnsaio{grid-template-columns:300px 1fr}
+#pgModelo{grid-template-columns:minmax(520px,42%) 1fr}
+#pgArduino{grid-template-columns:340px 1fr}
+.col{display:flex;flex-direction:column;gap:12px;min-width:0;min-height:0}
+.col.scroll{overflow:auto;padding-right:2px}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:12px 14px}
+.card h2{font-size:11px;letter-spacing:.1em;text-transform:uppercase;color:var(--mut);margin:0 0 10px;font-weight:650}
+.row2{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.row3{display:grid;grid-template-columns:1fr 1fr 1fr;gap:10px}
+.flex{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+label.f{display:block;font-size:11.5px;color:var(--mut);margin-bottom:3px}
+.chk{display:flex;gap:7px;align-items:flex-start;font-size:12.5px;color:var(--mut);margin:9px 0}
+.hint{font-size:12px;color:var(--dim);margin:8px 0 0}
+.hint.ok{color:var(--ok)} .hint.bad{color:var(--bad)}
+.modo{display:flex;align-items:center;justify-content:space-between;margin-bottom:10px}
+.modo b{font:650 15px var(--sans);letter-spacing:.06em}
+.modo.auto b{color:var(--ok)} .modo span{font:12px var(--mono);color:var(--mut)}
+.go{width:100%;padding:12px 10px;border-radius:9px;border:1px solid #2fbf82;background:linear-gradient(#1f8f62,#177550);cursor:pointer;font-weight:650;font-size:15px}
+.go:hover{filter:brightness(1.12)}
+.back{width:100%;padding:9px 10px;border-radius:9px;border:1px solid var(--line2);background:#18222d;cursor:pointer;font-weight:600;margin-top:8px}
+.back:hover{background:#1f2c3a}
+
+.gain{display:grid;grid-template-columns:26px 1fr 66px;gap:9px;align-items:center;margin-bottom:8px}
+.gain b{font-family:var(--mono);font-weight:600}
+input[type=range]{width:100%;accent-color:var(--acc);height:18px}
+.chips{display:flex;flex-wrap:wrap;gap:6px;margin-top:10px}
+.chip{background:var(--inset);border:1px solid var(--line2);border-radius:999px;padding:3px 10px;font-size:12px;cursor:pointer;color:var(--mut)}
+.chip:hover,.chip.on{color:var(--text);border-color:var(--acc)}
+
+.kv{display:grid;grid-template-columns:auto 1fr;gap:4px 12px;font-size:13px}
+.kv span{color:var(--mut)} .kv b{font-family:var(--mono);font-weight:500;text-align:right}
+.cmp{display:grid;grid-template-columns:1fr auto auto;gap:5px 16px;font-size:13px;align-items:baseline}
+.cmp span{color:var(--mut)} .cmp em{font-style:normal;font-size:10.5px;letter-spacing:.08em;text-transform:uppercase;text-align:right}
+.cmp b{font-family:var(--mono);font-weight:500;text-align:right}
+.mo{color:var(--sim)} .me{color:var(--meas)}
+.badge{display:inline-block;padding:2px 9px;border-radius:999px;font-size:12px;font-weight:650}
+.badge.ok{background:#123a2a;color:var(--ok)} .badge.bad{background:#3d1a1a;color:var(--bad)}
+.poles{font-family:var(--mono);font-size:11.5px;color:var(--mut);line-height:1.5}
+
+.tiles{display:grid;grid-template-columns:repeat(5,1fr);gap:10px}
+.tile{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:8px 13px}
+.tile span{font-size:10.5px;letter-spacing:.09em;text-transform:uppercase;color:var(--mut)}
+.tile b{display:block;font:600 22px/1.2 var(--mono);margin-top:2px}
+.tile b i{font:400 12px var(--sans);color:var(--mut);margin-left:4px}
+.tile.m b{color:var(--meas)} .tile.s b{color:var(--sim)}
+.bar{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+.seg{display:inline-flex;background:var(--inset);border:1px solid var(--line2);border-radius:8px;padding:2px}
+.seg button{background:none;border:0;border-radius:6px;padding:5px 13px;cursor:pointer;color:var(--mut)}
+.seg button.on{background:#223246;color:var(--text)}
+.bar label{font-size:12px;color:var(--mut);display:flex;align-items:center;gap:6px}
+.charts{flex:1;display:flex;gap:12px;min-height:0}
+.charts.v{flex-direction:column}
+.chart{flex:1;min-height:200px;min-width:0;background:var(--panel);border:1px solid var(--line);border-radius:10px;display:flex;flex-direction:column;padding:10px 12px 6px}
+.chart .top{display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin-bottom:4px}
+.chart .top h3{margin:0;font-size:11px;letter-spacing:.1em;text-transform:uppercase;color:var(--mut);font-weight:650}
+.chart .top .sp{flex:1}
+.lg{font-size:12px;color:var(--mut);display:flex;align-items:center;gap:6px}
+.lg i{width:18px;height:0;border-top:2.5px solid;display:inline-block}
+.lg i.d{border-top-style:dashed}
+.lg u{text-decoration:none;font:13px var(--mono)}
+.cv{position:relative;flex:1;min-height:0}
+.cv canvas{position:absolute;inset:0;width:100%;height:100%;display:block}
+.hide{display:none!important}
+.cargaSel{margin:0 0 10px}
+.cargaSel .seg{display:flex}
+.cargaSel .seg button{flex:1;padding:5px 10px}
+.fat{display:grid;grid-template-columns:repeat(3,1fr);gap:10px}
+.fat .chk{margin:5px 0 0}
+table.t th:nth-child(4),table.t td:nth-child(4){text-align:center;font-family:var(--sans);color:var(--mut)}
+#pgGaleria{grid-template-columns:1fr;grid-template-rows:auto 1fr}
+.gtool{display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+.gtool h2{margin:0;font-size:15px;font-weight:650}
+.gtool .sp{flex:1}
+.gal{overflow:auto;display:grid;grid-template-columns:repeat(auto-fill,minmax(280px,1fr));gap:14px;align-content:start;padding:2px 4px 8px 2px}
+.gcard{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:8px 8px 10px;cursor:pointer;text-align:left;display:block;width:100%;color:inherit}
+.gcard:hover{border-color:var(--acc);background:#131c26}
+.gcard canvas{display:block;width:100%;height:150px;border-radius:6px}
+.gcard .tt{font-weight:650;margin-top:8px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.gcard .st{font-size:11.5px;color:var(--mut);margin-top:2px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-family:var(--mono)}
+.gcard .st2{font-size:11.5px;color:var(--dim);margin-top:1px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.gcard.off{opacity:.62}
+.dlgback{position:fixed;inset:0;z-index:60;background:rgba(4,7,11,.76);display:flex;align-items:center;justify-content:center;padding:18px}
+.dlg{width:min(1100px,100%);max-height:100%;overflow:auto;background:var(--panel);border:1px solid var(--line2);border-radius:12px;padding:16px 18px;display:grid;grid-template-columns:minmax(0,1.5fr) minmax(290px,1fr);gap:8px 20px;box-shadow:0 24px 60px rgba(0,0,0,.55)}
+.dlg h2{margin:0 0 10px;font-size:16px;font-weight:650}
+.dlg .chart{height:390px;flex:none}
+.dlg .col2{display:flex;flex-direction:column;gap:10px;min-width:0}
+.dlg .row3{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
+.dlg input[type=text]{font-family:var(--sans)}
+.dlg textarea{width:100%;min-height:96px;resize:vertical;background:var(--inset);border:1px solid var(--line2);border-radius:6px;padding:7px 9px;font:13px/1.45 var(--sans);color-scheme:dark}
+.dlg .med{display:grid;grid-template-columns:1fr 96px;gap:5px 10px;align-items:center;font-size:13px;background:var(--inset);border:1px solid var(--line);border-radius:8px;padding:8px 10px}
+.dlg .med span{color:var(--mut)} .dlg .med b{text-align:right;font-family:var(--mono);font-weight:500}
+.dlg .med input{text-align:right;padding:3px 6px}
+.dlg input.man{color:#f0b35a;border-color:#6b4a1c}
+.dlg .foot{grid-column:1/-1;display:flex;gap:8px;flex-wrap:wrap;border-top:1px solid var(--line);padding-top:12px;margin-top:4px}
+.dlg .foot .sp{flex:1}
+@media (max-width:900px){.dlg{grid-template-columns:1fr}}
+
+/* aba Modelo */
+.tf{display:flex;align-items:center;gap:12px;font:16px var(--mono);margin:4px 0 12px;flex-wrap:wrap}
+.frac{display:inline-flex;flex-direction:column;align-items:center}
+.frac span:first-child{border-bottom:1.5px solid var(--text);padding:0 10px 3px}
+.frac span:last-child{padding:3px 10px 0}
+table.t{width:100%;border-collapse:collapse;font-size:12.5px}
+table.t th{font-size:10.5px;letter-spacing:.06em;text-transform:uppercase;color:var(--mut);font-weight:600;text-align:right;padding:4px 4px;border-bottom:1px solid var(--line)}
+table.t th,table.t td{white-space:nowrap}
+table.t th{padding-left:2px;padding-right:2px}
+table.t td{padding-left:2px;padding-right:2px}
+table.t td{padding:5px 4px;border-bottom:1px solid var(--line);text-align:right;font-family:var(--mono)}
+table.t th:nth-child(2),table.t td:nth-child(2){text-align:left}
+table.t tr.sel td{background:#162231}
+table.t td input[type=text]{padding:2px 5px;font-family:var(--sans);width:66px}
+table.t td input[type=number]{width:31px;padding:2px 2px;font-size:11.5px;text-align:right;margin-right:2px;-moz-appearance:textfield}
+table.t td input[type=number]::-webkit-inner-spin-button{display:none}
+table.t td input.mm{width:42px;padding:2px 3px;font-size:12px;text-align:right;font-family:var(--mono);background:transparent;border-color:transparent}
+table.t td input.mm:hover,table.t td input.mm:focus{background:var(--inset);border-color:var(--line2)}
+table.t td input.mm.man{color:#f0b35a;border-color:#6b4a1c}
+table.t td .un{color:var(--mut);margin-left:2px;font-size:11px}
+.x{background:none;border:0;color:var(--mut);cursor:pointer;padding:0 4px}
+.x:hover{color:var(--bad)}
+.gm{display:grid;grid-template-columns:minmax(260px,1fr) 1.2fr;gap:22px;align-items:start}
+
+/* aba Arduino */
+.ed{position:relative;flex:1;min-height:200px;background:var(--inset);border:1px solid var(--line2);border-radius:8px;overflow:hidden}
+.ed pre,.ed textarea{position:absolute;inset:0;margin:0;border:0;padding:10px 12px;font:12.5px/1.5 var(--mono);font-variant-ligatures:none;letter-spacing:0;white-space:pre;word-wrap:normal;tab-size:2;-moz-tab-size:2;overflow:auto}
+.ed pre{pointer-events:none;color:var(--text);scrollbar-width:none}
+.ed pre::-webkit-scrollbar{display:none}
+.ed pre code{display:block;font:inherit;padding-bottom:80px;padding-right:60px}
+.ed textarea{width:100%;height:100%;resize:none;background:transparent;color:transparent;caret-color:#fff;outline:none;color-scheme:dark}
+.ed textarea::placeholder{color:var(--dim)}
+.ed textarea::selection{background:rgba(69,200,241,.30)}
+.tk-c{color:#6f8f6a;font-style:italic}.tk-k{color:#d68bd0}.tk-t{color:#5aa9ea}.tk-s{color:#e0a07e}.tk-n{color:#b5cea8}.tk-p{color:#c9a2e8}.tk-f{color:#e3d68c}.tk-b{color:#4ec9b0}.tk-u{color:#7ec7ff}
+pre.log{background:var(--inset);border:1px solid var(--line);border-radius:6px;margin:8px 0 0;padding:7px 9px;font:11.5px/1.45 var(--mono);color:var(--mut);overflow:auto;white-space:pre-wrap;word-break:break-all}
+pre#raw{height:92px;overflow:hidden}
+pre#brLog{height:150px}
+#parsed{font-size:12px;color:var(--mut);margin-top:6px;font-family:var(--mono)}
+@media (max-width:1000px){body{height:auto;overflow:auto}.page.on{grid-template-columns:1fr!important}.tiles{grid-template-columns:repeat(2,1fr)}.charts{flex-direction:column}.gm{grid-template-columns:1fr}}
+</style>
+</head>
+<body>
+<header>
+  <h1>Controle MIT-Inversor</h1>
+  <div class="tabs" id="tabs"><button data-p="pgEnsaio" class="on">Ensaio</button><button data-p="pgModelo">Modelo</button><button data-p="pgGaleria">Galeria de ensaios</button><button data-p="pgArduino">Arduino</button></div>
+  <span class="sp"></span>
+  <span class="status" id="status"><span class="dot"></span><span id="statusTxt">Desconectado</span></span>
+  <select id="porta" class="hide" title="Porta do Arduino" style="max-width:170px"></select>
+  <button class="btn sm hide" id="bPortas" title="Atualizar a lista de portas">↻</button>
+  <select id="baud" title="Velocidade da serial (igual ao Serial.begin do Arduino)">
+    <option>9600</option><option>19200</option><option>38400</option><option>57600</option><option selected>115200</option>
+  </select>
+  <button class="btn pri" id="bConn">Conectar</button>
+  <button class="btn" id="bDisc" disabled>Desconectar</button>
+  <button class="btn" id="bDemo" title="Gera dados falsos para testar o painel sem a bancada">Demonstração</button>
+</header>
+<div id="warn">Este navegador não consegue falar com a porta serial. Abra o painel no <b>Chrome</b> ou <b>Edge</b> do computador. (Carregar CSV e o modo demonstração funcionam em qualquer um.)</div>
+
+<!-- ============================ ABA ENSAIO ============================ -->
+<div class="page on" id="pgEnsaio">
+  <div class="col scroll">
+    <div class="card">
+      <div class="modo" id="modo"><b id="modoTxt">MANUAL</b><span id="modoT"></span></div>
+      <div class="row2">
+        <div><label class="f">Rpm inicial</label><input type="number" id="init" value="300" step="10"></div>
+        <div><label class="f">Setpoint (rpm)</label><input type="number" id="setp" value="600" step="10"></div>
+      </div>
+      <label class="chk"><input type="checkbox" id="useMeas" checked><span>Partir da rpm medida na hora da troca</span></label>
+      <button class="go" id="bGo">Ativar Automático</button>
+      <button class="back" id="bBack">Voltar para Manual</button>
+      <div class="flex" style="margin-top:10px">
+        <button class="btn sm" id="bMinus" title="Puxa o instante da troca 0,5 s para trás">◀ 0,5 s</button>
+        <button class="btn sm" id="bPlus" title="Empurra o instante da troca 0,5 s para frente">0,5 s ▶</button>
+      </div>
+      <div id="fileRow" class="hide" style="margin-top:10px">
+        <div class="row2">
+          <div><label class="f">Troca em (s)</label><input type="number" id="fT0" step="0.5"></div>
+          <div><label class="f">Fim em (s)</label><input type="number" id="fT1" step="0.5"></div>
+        </div>
+        <button class="btn sm" id="bFile" style="margin-top:8px">Marcar este trecho</button>
+      </div>
+      <button class="btn" id="bKeep" style="width:100%;margin-top:12px" title="Abre uma caixa para conferir e salvar só o trecho entre o último Ativar Automático e o Voltar para Manual (ou até agora, se ainda estiver em automático)">Salvar ensaio</button>
+      <p class="hint" id="segMsg"></p>
+    </div>
+
+    <div class="card">
+      <h2>Ganhos do PID</h2>
+<div class="cargaSel"></div>
+      <div class="gains"></div>
+      <div class="chips"></div>
+    </div>
+
+    <div class="card">
+      <h2>Modelo × medido</h2>
+      <div class="cmp">
+        <span></span><em class="mo">modelo</em><em class="me">medido</em>
+        <span>Sobressinal</span><b id="mMp" class="mo"></b><b id="eMp" class="me"></b>
+        <span>Tempo de pico</span><b id="mTp" class="mo"></b><b id="eTp" class="me"></b>
+        <span>Acomodação ±2%</span><b id="mTs" class="mo"></b><b id="eTs" class="me"></b>
+      </div>
+    </div>
+  </div>
+
+  <div class="col">
+    <div class="tiles">
+      <div class="tile m"><span>Rpm medida</span><b id="vRpm">—</b></div>
+      <div class="tile"><span>Setpoint</span><b id="vSp">—</b></div>
+      <div class="tile"><span>Erro</span><b id="vErr">—</b></div>
+      <div class="tile s"><span>Modelo agora</span><b id="vSim">—</b></div>
+      <div class="tile"><span>Desvio medida × modelo</span><b id="vRmse">—</b></div>
+    </div>
+    <div class="bar">
+      <div class="seg" id="segView"><button data-v="split" class="on">Separados</button><button data-v="merged">Fundidos</button></div>
+      <label>Janela
+        <select id="win"><option value="30">30 s</option><option value="60">1 min</option><option value="120" selected>2 min</option><option value="300">5 min</option><option value="600">10 min</option><option value="all">Tudo</option><option value="t0">Desde a troca</option></select></label>
+      <label>Escala
+        <select id="ymode"><option value="auto">Automática</option><option value="zero">De 0 ao máximo</option><option value="fix">0 a 1800 rpm</option></select></label>
+      <label id="lblHor">Previsão
+        <select id="hor"><option value="60">60 s</option><option value="120" selected>120 s</option><option value="300">300 s</option></select></label>
+      <span style="flex:1"></span>
+      <span class="lg" id="nSamp"></span>
+      <button class="btn sm" id="bCsv">Baixar CSV</button>
+      <button class="btn sm" id="bLoad">Carregar CSV</button>
+      <input type="file" id="file" accept=".csv,text/csv" class="hide">
+      <button class="btn sm" id="bReset" title="Apaga as duas curvas e começa o gráfico do zero">↺ Recomeçar gráfico</button>
+    </div>
+    <div class="charts v">
+      <div class="chart">
+        <div class="top"><h3 id="tLive">Tempo real · sensor</h3><span class="sp"></span>
+          <span class="lg"><i style="border-color:var(--meas)"></i>rpm medida</span>
+          <span class="lg"><i class="d" style="border-color:var(--sp)"></i>setpoint</span>
+          <span class="lg" id="lgSimLive"><i style="border-color:var(--sim)"></i>modelo</span>
+          <button class="btn sm" data-png="cLive">PNG</button></div>
+        <div class="cv"><canvas id="cLive"></canvas></div>
+      </div>
+      <div class="chart" id="boxSim">
+        <div class="top"><h3>Previsão do modelo para os ganhos escolhidos</h3><span class="sp"></span>
+          <span class="lg"><i style="border-color:var(--sim)"></i>modelo</span>
+          <span class="lg"><i class="d" style="border-color:var(--sp)"></i>setpoint</span>
+          <span class="lg"><i style="border-color:var(--ok);border-top-width:7px;opacity:.35"></i>faixa ±2%</span>
+          <button class="btn sm" data-png="cSim">PNG</button></div>
+        <div class="cv"><canvas id="cSim"></canvas></div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- ============================ ABA MODELO ============================ -->
+<div class="page" id="pgModelo">
+  <div class="col scroll">
+    <div class="card">
+      <h2>Planta estimada</h2>
+      <div class="tf"><span>G<sub>p</sub>(s) =</span>
+        <span class="frac"><span id="tfNum"></span><span id="tfDen"></span></span></div>
+      <div class="row3">
+        <div><label class="f">b0 (numerador)</label><input type="number" id="pB0" step="0.0001" min="0"></div>
+        <div><label class="f">a1 (termo em s)</label><input type="number" id="pA1" step="0.001" min="0"></div>
+        <div><label class="f">a0 (termo livre)</label><input type="number" id="pA0" step="0.001" min="0"></div>
+      </div>
+      <div class="kv" style="margin-top:10px">
+        <span>Ganho estático b0/a0</span><b id="pK"></b>
+        <span>Polos da planta</span><b id="pPoles"></b>
+        <span>Origem</span><b id="pSrc" style="font-family:var(--sans);font-size:12.5px"></b>
+      </div>
+      <div class="flex" style="margin-top:10px">
+        <button class="btn sm" id="bUndo" disabled>Desfazer último ajuste</button>
+        <button class="btn sm" id="bProf">Voltar à planta do professor</button>
+      </div>
+      <div style="margin-top:8px"><select id="histSel" title="Cada troca de planta guarda a anterior aqui; escolher uma a restaura" style="width:100%"></select></div>
+      <p class="hint">Controlador usado na conta: C(s) = Kp·(1 + Ki/s + Kd·s), com os pesos 1,8 e 0,08 no numerador, como no script do professor.</p>
+    </div>
+
+    <div class="card">
+      <h2>Efeito da carga</h2>
+      <div class="tf"><span>G<sub>p,carga</sub>(s) =</span>
+        <span class="frac"><span id="cTfNum"></span><span id="cTfDen"></span></span></div>
+      <div class="fat">
+        <div><label class="f">× b0 (ganho)</label><input type="number" id="fat_kb" step="0.01" min="0.05"><label class="chk"><input type="checkbox" id="liv_kb"><span>estimar</span></label></div>
+        <div><label class="f">× a1 (termo em s)</label><input type="number" id="fat_ka" step="0.01" min="0.05"><label class="chk"><input type="checkbox" id="liv_ka"><span>estimar</span></label></div>
+        <div><label class="f">× a0 (termo livre)</label><input type="number" id="fat_kc" step="0.01" min="0.05"><label class="chk"><input type="checkbox" id="liv_kc"><span>estimar</span></label></div>
+      </div>
+      <div class="kv" style="margin-top:6px"><span>Ganho estático com carga</span><b id="cK"></b><span>Polos com carga</span><b id="cPoles"></b></div>
+      <div class="flex" style="margin-top:10px"><button class="btn sm" id="bCarga1" title="Volta os três multiplicadores a 1: a carga deixa de mudar a planta">Zerar efeito (× 1)</button></div>
+      <p class="hint">Vale só para os ensaios marcados "com carga"; sem condição informada contam como sem carga. Com × 1 a carga não muda nada. Para estimar, marque na lista abaixo pelo menos um ensaio sem carga e um com carga.</p>
+    </div>
+
+    <div class="card">
+      <h2>Ensaios usados na estimação</h2>
+      <div style="overflow:auto"><table class="t" id="segTab"></table></div>
+      <div class="flex hide" id="marcas" style="margin-top:8px"><span class="hint" style="margin:0">Marcar para estimar:</span>
+        <button class="btn sm" data-marca="todos">todos</button><button class="btn sm" data-marca="sem" title="Só os ensaios com a condição Sem carga">só sem carga</button><button class="btn sm" data-marca="com" title="Só os ensaios com a condição Com carga">só com carga</button><button class="btn sm" data-marca="nenhum">nenhum</button></div>
+      <p class="hint" id="segEmpty">Nenhum ensaio na aba Modelo. Na aba Ensaio, depois de um teste, clique em "Salvar ensaio" e deixe marcado "Mostrar na aba Modelo". Ou abra um ensaio na Galeria e marque essa opção.</p>
+      <div class="flex" style="margin-top:10px">
+        <button class="btn pri" id="bFit">Reestimar a planta com os ensaios marcados</button>
+        <button class="btn sm" id="bSix" title="Precisa do CSV dos seis ensaios carregado na aba Ensaio">Criar os 6 ensaios do professor</button>
+      </div>
+      <p class="hint" id="fitMsg"></p>
+    </div>
+  </div>
+
+  <div class="col">
+    <div class="card">
+      <div class="gm">
+        <div>
+          <h2>Ganhos do PID</h2>
+<div class="cargaSel"></div>
+          <div class="gains"></div>
+          <div class="chips"></div>
+        </div>
+        <div>
+          <h2>Resposta prevista</h2>
+          <div class="kv">
+            <span>Estabilidade</span><b id="gStab"></b>
+            <span>Sobressinal · pico · acomodação</span><b id="gResp"></b>
+            <span>Amortecimento ζ · freq. natural ωn</span><b id="gZw"></b>
+            <span>Polos de malha fechada</span><b id="gPoles" class="poles" style="color:var(--text)"></b>
+            <span>Routh (c2·c1 − c0)</span><b id="gRouth"></b>
+          </div>
+        </div>
+      </div>
+    </div>
+    <div class="bar">
+      <div class="seg" id="segMod"><button data-m="resp" class="on">Resposta no tempo</button><button data-m="rl">Lugar das raízes</button></div>
+    </div>
+    <div class="charts">
+      <div class="chart" id="boxResp">
+        <div class="top"><h3>Resposta no tempo</h3><span class="sp"></span>
+          <span class="lg"><i style="border-color:var(--sim)"></i>modelo</span>
+          <span class="lg" id="lgSeg"><i style="border-color:var(--meas)"></i><span id="lgSegTxt">ensaio</span></span>
+          <button class="btn sm" data-png="cResp">PNG</button></div>
+        <div class="cv"><canvas id="cResp"></canvas></div>
+      </div>
+      <div class="chart hide" id="boxRL">
+        <div class="top"><h3>Lugar das raízes</h3><span class="sp"></span>
+          <span class="lg"><u style="color:var(--bad)">×</u>malha aberta</span>
+          <span class="lg"><u style="color:var(--ok)">○</u>zeros do PID</span>
+          <span class="lg"><u style="color:var(--text)">★</u>polos atuais</span>
+          <button class="btn sm" data-png="cRL">PNG</button></div>
+        <div class="cv"><canvas id="cRL"></canvas></div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- ============================ ABA ARDUINO ============================ -->
+<div class="page" id="pgGaleria">
+  <div class="gtool">
+    <h2 id="galN">Galeria de ensaios</h2>
+    <select id="galFiltro" title="Filtrar pela condição de carga"><option value="">Todos</option><option value="sem">Sem carga</option><option value="com">Com carga</option><option value="nd">Carga não informada</option></select>
+    <span class="hint" id="galMsg" style="margin:0"></span><span class="sp"></span>
+    <button class="btn sm" id="bExp" title="Baixa todos os ensaios salvos em um arquivo (para levar a outro computador)">Exportar ensaios</button>
+    <button class="btn sm" id="bImp" title="Junta ao que você já tem os ensaios de um arquivo exportado">Importar ensaios</button>
+    <input type="file" id="fImp" accept=".json,application/json" class="hide">
+  </div>
+  <div class="gal" id="gal"></div>
+</div>
+
+<div class="page" id="pgArduino">
+  <div class="col scroll">
+    <div class="card">
+      <h2>Ajustes rápidos (sem recompilar)</h2>
+      <div class="row2" id="cfgFields"></div>
+      <div class="flex" style="margin-top:10px">
+        <button class="btn pri sm" id="bSend">Enviar ao Arduino</button>
+        <button class="btn sm" id="bAsk">Ler do Arduino</button>
+        <button class="btn sm" id="bDef">Valores padrão</button>
+      </div>
+      <p class="hint" id="aStat"></p>
+    </div>
+    <div class="card">
+      <h2>Leitura da serial</h2>
+      <label class="f">Formato da linha que o Arduino manda</label>
+      <select id="colRpm" style="width:100%"><option value="auto">tempo_ms,rpm (igual ao aquisicao.py)</option><option value="0">só a rpm</option><option value="2">rpm é o 3º número</option></select>
+      <pre class="log" id="raw">(nada recebido ainda)</pre>
+      <div id="parsed"></div>
+    </div>
+  </div>
+  <div class="col">
+    <div class="card" style="flex:1;display:flex;flex-direction:column;min-height:0">
+      <div class="flex" style="margin-bottom:8px">
+        <h2 style="margin:0">Código do Arduino</h2><span class="lg" id="brFile"></span><span style="flex:1"></span>
+        <label class="lg">Placa <select id="placa" title="Se a placa não for reconhecida sozinha, o padrão é o Arduino Uno">
+          <option value="">Automática (detectar)</option>
+          <option value="arduino:avr:uno">Arduino Uno</option>
+          <option value="arduino:avr:nano:cpu=atmega328">Arduino Nano</option>
+          <option value="arduino:avr:nano:cpu=atmega328old">Arduino Nano (bootloader antigo)</option>
+          <option value="arduino:avr:mega:cpu=atmega2560">Arduino Mega 2560</option>
+          <option value="arduino:avr:leonardo">Arduino Leonardo</option>
+          <option value="arduino:avr:pro:cpu=16MHzatmega328">Arduino Pro Mini (5 V, 16 MHz)</option>
+          <option value="outra">Outra…</option></select></label>
+        <input type="text" id="placaTxt" class="hide" placeholder="pacote:arquitetura:placa" style="width:190px">
+        <button class="btn sm" id="bSave" disabled>Salvar</button>
+        <button class="btn sm" id="bVerify" disabled>Só verificar</button>
+        <button class="btn pri sm" id="bUpload" disabled>Compilar e gravar no Arduino</button>
+      </div>
+      <p class="hint" id="brMsg" style="margin:0 0 8px">Para editar e gravar o código por aqui, abra o painel pelo <b>Abrir painel.bat</b>. Aberto direto pelo arquivo .html, esta parte fica desligada.</p>
+      <div class="ed"><pre id="hl" aria-hidden="true"><code></code></pre>
+        <textarea id="code" spellcheck="false" autocapitalize="off" autocomplete="off" wrap="off" disabled placeholder="O código do Arduino aparece aqui quando o painel é aberto pelo Abrir painel.bat."></textarea></div>
+      <pre class="log" id="brLog">(o resultado da compilação aparece aqui)</pre>
+    </div>
+  </div>
+</div>
+
+<div class="dlgback hide" id="dlgBack">
+  <div class="dlg" role="dialog" aria-modal="true" aria-labelledby="dlgTit">
+    <div style="min-width:0">
+      <h2 id="dlgTit">Salvar ensaio</h2>
+      <div class="chart">
+        <div class="top"><h3>Curva do ensaio</h3><span class="sp"></span>
+          <span class="lg"><i style="border-color:var(--meas)"></i>medida</span>
+          <span class="lg"><i style="border-color:var(--sim)"></i>modelo (planta atual)</span></div>
+        <div class="cv"><canvas id="cDlg"></canvas></div>
+      </div>
+    </div>
+    <div class="col2">
+      <div><label class="f">Título</label><input type="text" id="dTitulo" maxlength="80"></div>
+      <div class="row3">
+        <div><label class="f">Kp</label><input type="number" id="dKp" step="any" min="0" max="10"></div>
+        <div><label class="f">Ki</label><input type="number" id="dKi" step="any" min="0" max="10"></div>
+        <div><label class="f">Kd</label><input type="number" id="dKd" step="any" min="0" max="10"></div>
+      </div>
+      <div class="row2">
+        <div><label class="f">Rpm inicial</label><input type="number" id="dIni" step="any" min="0"></div>
+        <div><label class="f">Setpoint (rpm)</label><input type="number" id="dSp" step="any" min="0"></div>
+      </div>
+      <div class="row2">
+        <div><label class="f">Condição de carga</label><select id="dCarga" style="width:100%"><option value="">Não informada</option><option value="sem">Sem carga</option><option value="com">Com carga</option></select></div>
+        <div><label class="f">Detalhe da carga</label><input type="text" id="dCargaTxt" placeholder="opcional" maxlength="80"></div>
+      </div>
+      <div class="med">
+        <span>Sobressinal (%)</span><input type="text" id="dMp" title="Valor extraído automaticamente. Digite outro se estiver errado; apague para voltar ao automático.">
+        <span>Pico em (s)</span><b id="dTp"></b>
+        <span>Acomodação 2% (s)</span><input type="text" id="dTs" title="Valor extraído automaticamente. Digite outro (ou &quot;não&quot;) se estiver errado; apague para voltar ao automático.">
+        <span>Duração (s)</span><b id="dDur"></b>
+        <span>Erro contra o modelo atual</span><b id="dErr"></b>
+      </div>
+      <div><label class="f">Nota</label><textarea id="dNota" placeholder="O que aconteceu neste ensaio? Condições, observações, dúvidas…"></textarea></div>
+      <label class="chk" style="margin:0"><input type="checkbox" id="dNoModelo"><span>Mostrar na aba Modelo (disponível para estimar a planta)</span></label>
+      <p class="hint" style="margin:-4px 0 0">Na aba Modelo, a caixa "usar" da lista decide se o ensaio entra na estimativa.</p>
+    </div>
+    <div class="foot">
+      <button class="btn" id="dApagar" style="color:var(--bad)">Apagar ensaio</button>
+      <button class="btn" id="dModelo" title="Abre a aba Modelo com os ganhos deste ensaio e a curva dele">Ver no Modelo</button>
+      <span class="sp"></span>
+      <button class="btn" id="dCancel">Cancelar</button>
+      <button class="btn pri" id="dSalvar">Salvar ensaio</button>
+    </div>
+  </div>
+</div>
+<script>
+"use strict";
+/* ===================== MODELO (mesma estrutura do script do professor) ===================== */
+//MATH-START
+const PROF = { b0: 0.0112, a1: 0.7350, a0: 0.1120 };    // Gp(s) = b0 / (s² + a1 s + a0)
+let PLANT = Object.assign({}, PROF);
+// Efeito da carga: nos ensaios "com carga" a planta vale  b0·kb / (s² + a1·ka·s + a0·kc)
+let CARGA_F = { kb: 1, ka: 1, kc: 1 };
+let CARGA_LIVRE = { kb: true, ka: false, kc: false };     // quais multiplicadores a estimativa pode mexer
+let SIM_COM_CARGA = false;                                 // o modelo mostrado nas telas é o "com carga"?
+const plantaCom = (pl, f) => ({ b0: pl.b0 * f.kb, a1: pl.a1 * f.ka, a0: pl.a0 * f.kc });
+const plantaDe = (seg, pl, f) => seg.carga === 'com' ? plantaCom(pl, f) : pl;
+const plantaAtiva = () => SIM_COM_CARGA ? plantaCom(PLANT, CARGA_F) : PLANT;
+const W_D = 0.08, W_P = 1.8;                             // pesos do numerador
+const SIM_DT = 0.05;
+
+function tfMalhaFechada(kp, ki, kd, pl) {
+  pl = pl || plantaAtiva();
+  kp = Math.max(1e-4, kp); ki = Math.max(0, ki); kd = Math.max(0, kd);
+  const c2 = pl.a1 + pl.b0 * kp * kd, c1 = pl.a0 + pl.b0 * kp, c0 = pl.b0 * kp * ki;
+  if (ki > 0) return { den: [1, c2, c1, c0], num: [W_D * pl.b0 * kp * kd, W_P * pl.b0 * kp, pl.b0 * kp * ki], c2, c1, c0 };
+  return { den: [1, c2, c1], num: [W_D * pl.b0 * kp * kd, pl.b0 * kp], c2, c1, c0 };
+}
+
+// Resposta ao degrau unitário (forma canônica controlável, integração RK4)
+function respostaDegrau(kp, ki, kd, dur, dt, pl) {
+  const { den, num } = tfMalhaFechada(kp, ki, kd, pl);
+  const n = den.length - 1, N = Math.max(1, Math.ceil(dur / dt));
+  const a = [], b = [];
+  for (let i = 0; i < n; i++) { a[i] = den[n - i]; b[i] = num[n - 1 - i]; }
+  const f = (x, o) => { let s = 1; for (let i = 0; i < n; i++) s -= a[i] * x[i]; for (let i = 0; i < n - 1; i++) o[i] = x[i + 1]; o[n - 1] = s; };
+  let x = new Array(n).fill(0);
+  const k1 = [], k2 = [], k3 = [], k4 = [], tmp = [];
+  const y = new Float64Array(N + 1);
+  for (let k = 1; k <= N; k++) {
+    f(x, k1);
+    for (let i = 0; i < n; i++) tmp[i] = x[i] + dt / 2 * k1[i]; f(tmp, k2);
+    for (let i = 0; i < n; i++) tmp[i] = x[i] + dt / 2 * k2[i]; f(tmp, k3);
+    for (let i = 0; i < n; i++) tmp[i] = x[i] + dt * k3[i]; f(tmp, k4);
+    let v = 0;
+    for (let i = 0; i < n; i++) { x[i] += dt / 6 * (k1[i] + 2 * k2[i] + 2 * k3[i] + k4[i]); v += b[i] * x[i]; }
+    if (!isFinite(v) || Math.abs(v) > 1e6) { y.fill(v > 0 ? 1e6 : -1e6, k); break; }
+    y[k] = v;
+  }
+  return y;
+}
+
+// Raízes de polinômio mônico de grau 1, 2 ou 3 -> lista de [re, im]
+function raizes(den, iters) {
+  const n = den.length - 1;
+  if (n === 1) return [[-den[1], 0]];
+  if (n === 2) {
+    const b = den[1], c = den[2], d = b * b - 4 * c;
+    if (d >= 0) return [[(-b + Math.sqrt(d)) / 2, 0], [(-b - Math.sqrt(d)) / 2, 0]];
+    return [[-b / 2, Math.sqrt(-d) / 2], [-b / 2, -Math.sqrt(-d) / 2]];
+  }
+  let z = [[0.4, 0.9], [-0.65, 0.72], [-0.908, -0.648]];
+  const mul = (p, q) => [p[0] * q[0] - p[1] * q[1], p[0] * q[1] + p[1] * q[0]];
+  const div = (p, q) => { const m = q[0] * q[0] + q[1] * q[1] || 1e-300; return [(p[0] * q[0] + p[1] * q[1]) / m, (p[1] * q[0] - p[0] * q[1]) / m]; };
+  for (let it = 0; it < (iters || 300); it++) {
+    for (let i = 0; i < 3; i++) {
+      let p = [1, 0];
+      for (let j = 1; j <= 3; j++) { p = mul(p, z[i]); p[0] += den[j]; }
+      let q = [1, 0];
+      for (let j = 0; j < 3; j++) if (j !== i) q = mul(q, [z[i][0] - z[j][0], z[i][1] - z[j][1]]);
+      const d = div(p, q); z[i] = [z[i][0] - d[0], z[i][1] - d[1]];
+    }
+  }
+  return z.map(r => [r[0], Math.abs(r[1]) < 1e-7 ? 0 : r[1]]);
+}
+
+function metricas(kp, ki, kd, hor, pl) {
+  const tf = tfMalhaFechada(kp, ki, kd, pl), polos = raizes(tf.den);
+  const estavel = polos.every(p => p[0] < 0);
+  const cx = polos.filter(p => Math.abs(p[1]) > 1e-4);
+  const dom = (cx.length ? cx : polos).reduce((m, p) => p[0] > m[0] ? p : m);
+  const wn = Math.hypot(dom[0], dom[1]), zeta = wn > 1e-6 ? -dom[0] / wn : 1;
+  const yu = respostaDegrau(kp, ki, kd, hor, SIM_DT, pl);
+  const yfU = ki > 1e-5 ? 1 : yu[yu.length - 1];
+  let imax = 0; for (let i = 1; i < yu.length; i++) if (yu[i] > yu[imax]) imax = i;
+  const mp = estavel ? Math.max(0, (yu[imax] - yfU) * 100) : Infinity;
+  const tp = yu[imax] > yfU ? imax * SIM_DT : 0;
+  let last = -1; for (let i = 0; i < yu.length; i++) if (Math.abs(yu[i] - yfU) > 0.02) last = i;
+  const ts = last < 0 ? 0 : (last < yu.length - 1 - Math.round(1 / SIM_DT) ? last * SIM_DT : null);
+  return { tf, polos, estavel, wn, zeta, mp, tp, ts, yu, imax };
+}
+
+// Sobressinal, pico e acomodação de uma curva medida (t em s desde a troca)
+function medidasDe(t, rpm, ini, sp) {
+  const n = t.length, delta = sp - ini; if (n < 3 || Math.abs(delta) < 1) return null;
+  const dir = delta > 0 ? 1 : -1, band = Math.abs(delta) * 0.02;
+  let ie = 0, last = -1;
+  for (let i = 0; i < n; i++) { if (dir * rpm[i] > dir * rpm[ie]) ie = i; if (Math.abs(rpm[i] - sp) > band) last = i; }
+  const mp = Math.max(0, dir * (rpm[ie] - sp)) / Math.abs(delta) * 100;
+  return { mp, tp: mp > 0.5 ? t[ie] : null, ts: last === n - 1 ? 'fora' : last < 0 ? 0 : t[last + 1] };
+}
+
+// Erro (rpm, raiz da média dos quadrados) entre um ensaio e o modelo com a planta pl
+function erroEnsaio(seg, pl, dt) {
+  dt = dt || 0.1;
+  const y = respostaDegrau(seg.kp, seg.ki, seg.kd, seg.t[seg.t.length - 1] + dt, dt, pl), d = seg.sp - seg.ini;
+  let s2 = 0;
+  for (let i = 0; i < seg.t.length; i++) {
+    const k = seg.t[i] / dt, j = Math.min(y.length - 2, Math.floor(k)), f = k - j;
+    const e = seg.rpm[i] - (seg.ini + d * (y[j] + (y[j + 1] - y[j]) * f)); s2 += e * e;
+  }
+  return Math.sqrt(s2 / seg.t.length);
+}
+function erroTotal(segs, pl, f) { let s = 0; for (const g of segs) { const e = Math.min(erroEnsaio(g, plantaDe(g, pl, f || CARGA_F)), 1e5); s += e * e; } return Math.sqrt(s / segs.length); }
+
+// Minimização de Nelder-Mead (simplex), sem derivadas
+function nelderMead(f, x0, maxIt) {
+  const n = x0.length; let sx = [x0.slice()];
+  for (let i = 0; i < n; i++) { const p = x0.slice(); p[i] += 0.35; sx.push(p); }
+  let fx = sx.map(f);
+  for (let it = 0; it < maxIt; it++) {
+    const ord = fx.map((v, i) => i).sort((a, b) => fx[a] - fx[b]); sx = ord.map(i => sx[i]); fx = ord.map(i => fx[i]);
+    if (Math.abs(fx[n] - fx[0]) < 1e-7 * (Math.abs(fx[0]) + 1e-9)) break;
+    const c = new Array(n).fill(0); for (let i = 0; i < n; i++) for (let j = 0; j < n; j++) c[j] += sx[i][j] / n;
+    const pt = k => c.map((v, j) => v + k * (sx[n][j] - v));
+    const xr = pt(-1), fr = f(xr);
+    if (fr < fx[0]) { const xe = pt(-2), fe = f(xe); if (fe < fr) { sx[n] = xe; fx[n] = fe; } else { sx[n] = xr; fx[n] = fr; } }
+    else if (fr < fx[n - 1]) { sx[n] = xr; fx[n] = fr; }
+    else {
+      const xc = pt(fr < fx[n] ? -0.5 : 0.5), fc = f(xc);
+      if (fc < Math.min(fr, fx[n])) { sx[n] = xc; fx[n] = fc; }
+      else for (let i = 1; i <= n; i++) { sx[i] = sx[i].map((v, j) => sx[0][j] + 0.5 * (v - sx[0][j])); fx[i] = f(sx[i]); }
+    }
+  }
+  let b = 0; for (let i = 1; i <= n; i++) if (fx[i] < fx[b]) b = i;
+  return { x: sx[b], f: fx[b] };
+}
+
+// Procura b0, a1, a0 (e, se pedido, os multiplicadores da carga) que deixam o modelo mais perto das curvas medidas
+function ajustarPlanta(segs, pl0, f0, livre) {
+  f0 = f0 || CARGA_F; livre = livre || {};
+  const temCom = segs.some(g => g.carga === 'com'), temSem = segs.some(g => g.carga !== 'com');
+  const chaves = temCom && temSem ? ['kb', 'ka', 'kc'].filter(k => livre[k]) : [];   // sem os dois tipos de ensaio, a carga não dá para separar
+  const lim = (v, a, b) => Math.min(Math.log(b), Math.max(Math.log(a), v));
+  const dePara = x => {
+    const f = Object.assign({}, f0); chaves.forEach((k, i) => { f[k] = Math.exp(lim(x[3 + i], 0.1, 10)); });
+    return { pl: { b0: Math.exp(lim(x[0], 1e-5, 20)), a1: Math.exp(lim(x[1], 1e-5, 20)), a0: Math.exp(lim(x[2], 1e-5, 20)) }, f };
+  };
+  const x0 = [Math.log(pl0.b0), Math.log(pl0.a1), Math.log(pl0.a0)].concat(chaves.map(k => Math.log(f0[k])));
+  const r = nelderMead(x => { const d = dePara(x); return erroTotal(segs, d.pl, d.f); }, x0, chaves.length ? 900 : 400), d = dePara(r.x);
+  return { planta: d.pl, fator: d.f, chaves, temCom, temSem, antes: erroTotal(segs, pl0, f0), depois: r.f };
+}
+//MATH-END
+
+/* ===================== ESTADO ===================== */
+const $ = id => document.getElementById(id);
+const C = { panel: '#111820', grid: '#1c2733', axis: '#33465a', text: '#8a99aa', meas: '#ff9f43', sim: '#45c8f1', sp: '#cfd8e1', ok: '#3ddc97', t0: '#3ddc97', bad: '#ff6b6b' };
+const PRESETS = [[3, 3, .1], [1, 3, .1], [1, 1, 0], [5, .6, .1], [1.2, .5, 0], [1.5, .5, 0]];
+const PROF6 = [[1878, 2005], [2406.5, 2505], [2592, 2660], [171, 225], [2846, 2915], [2928.5, 2995]];   // t0, tf do script do professor
+const D = { t: [], rpm: [], sp: [] };
+const S = { kp: 1.5, ki: 0.5, kd: 0, t0: null, t1: null, tStart: null, connected: false, demo: false, free: false, fromFile: false, view: 'split', page: 'pgEnsaio', verSeg: null, via: 'webserial', modChart: 'resp', snap: null };
+const MODEL = { origem: 'professor', info: '', anterior: null, segs: [], salvoEm: 0, hist: [] };
+const BR = { ok: false, serie: false };      // a ponte (ponte.py) está ligada? tem pyserial?
+let port = null, lastPort = null, reader = null, keepReading = false, demoTimer = null;
+let cache = { key: '', dur: 0, y: null }, demoCache = { key: '', dur: 0, y: null };
+const rawLines = [];
+
+const live = () => (S.connected || S.demo || S.free) && S.tStart != null;
+const tNow = () => live() ? (performance.now() - S.tStart) / 1000 : (D.t.length ? D.t[D.t.length - 1] : 0);
+const num = id => { const v = parseFloat($(id).value); return isFinite(v) ? v : 0; };
+const pKey = () => { const p = plantaAtiva(); return p.b0 + '|' + p.a1 + '|' + p.a0; };
+const sleep = ms => new Promise(r => setTimeout(r, ms));
+
+function getSim(dur) {
+  const key = S.kp + '|' + S.ki + '|' + S.kd + '|' + pKey();
+  dur = Math.min(Math.max(dur, 0), 7200);
+  if (cache.key !== key || cache.dur < dur) { const d = Math.max(120, dur * 1.5); cache = { key, dur: d, y: respostaDegrau(S.kp, S.ki, S.kd, d, SIM_DT) }; }
+  return cache.y;
+}
+function modeloEm(tau) {            // rpm do modelo, tau segundos depois da troca
+  if (tau < 0) return num('init');
+  const y = getSim(tau), k = tau / SIM_DT, i = Math.min(y.length - 2, Math.floor(k)), f = k - i;
+  return num('init') + (num('setp') - num('init')) * (y[i] + (y[i + 1] - y[i]) * f);
+}
+
+/* ===================== MEMÓRIA DO NAVEGADOR (planta e ensaios guardados) ===================== */
+const dadosModelo = () => ({ versao: 3, salvoEm: MODEL.salvoEm, planta: PLANT, carga: CARGA_F, cargaLivre: CARGA_LIVRE, origem: MODEL.origem, info: MODEL.info, hist: MODEL.hist, segs: MODEL.segs });
+let arqTimer = null;
+function salvarModelo() {
+  MODEL.salvoEm = Date.now();
+  try { localStorage.setItem('cfw300_modelo', JSON.stringify(dadosModelo())); }
+  catch (e) { if (!BR.ok) { const el = $('fitMsg'); if (el) { el.className = 'hint bad'; el.textContent = 'O navegador não deixou guardar (cheio?). Use "Exportar ensaios" na Galeria para não perder nada.'; } } }
+  if (BR.ok) { clearTimeout(arqTimer); arqTimer = setTimeout(enviarArquivo, 400); }       // cópia em arquivo, ao lado do ponte.py
+}
+function enviarArquivo() {
+  api('/api/biblioteca', dadosModelo()).then(r => { if (!r || !r.ok) throw 0; })
+    .catch(() => { const el = $('galMsg'); if (el) el.textContent = 'Não consegui gravar o arquivo de ensaios (a ponte está ligada?).'; });
+}
+function adotarDados(m) {          // coloca na memória os dados lidos do navegador, do arquivo ou de outra aba
+  if (m.planta && m.planta.b0 > 0 && m.planta.a1 > 0 && m.planta.a0 > 0) PLANT = { b0: m.planta.b0, a1: m.planta.a1, a0: m.planta.a0 };
+  const c = m.carga || {}; CARGA_F = { kb: c.kb > 0 ? c.kb : 1, ka: c.ka > 0 ? c.ka : 1, kc: c.kc > 0 ? c.kc : 1 };
+  if (m.cargaLivre) CARGA_LIVRE = { kb: !!m.cargaLivre.kb, ka: !!m.cargaLivre.ka, kc: !!m.cargaLivre.kc };
+  MODEL.origem = m.origem || 'professor'; MODEL.info = m.info || ''; MODEL.segs = Array.isArray(m.segs) ? m.segs : [];
+  MODEL.salvoEm = m.salvoEm || 0; MODEL.hist = Array.isArray(m.hist) ? m.hist : [];
+}
+function carregarModelo() { try { const m = JSON.parse(localStorage.getItem('cfw300_modelo') || 'null'); if (m) adotarDados(m); } catch (e) {} }
+
+/* ===================== DADOS ===================== */
+let ms0 = null;                      // relógio do Arduino na primeira amostra
+function pushSample(rpm, sp, ms) {
+  if (S.tStart == null) S.tStart = performance.now();
+  let t = (performance.now() - S.tStart) / 1000;
+  if (ms != null) {                  // usa o tempo do próprio Arduino, como o aquisicao.py
+    if (ms0 == null || ms < ms0) { ms0 = ms - t * 1000; }
+    t = (ms - ms0) / 1000;
+  }
+  if (D.t.length && t <= D.t[D.t.length - 1]) return;
+  D.t.push(t); D.rpm.push(rpm); D.sp.push(sp == null ? num('setp') : sp);
+}
+function clearData() {
+  D.t.length = D.rpm.length = D.sp.length = 0;
+  S.tStart = (S.connected || S.demo) ? performance.now() : null; S.free = false; S.fromFile = false; ms0 = null; S.t0 = S.t1 = null; S.snap = null; demoHist.length = 0;
+  $('fileRow').classList.add('hide');
+}
+
+function onLine(line) {
+  rawLines.push(line); if (rawLines.length > 6) rawLines.shift();
+  $('raw').textContent = rawLines.join('\n');
+  if (line[0] === '#') {                       // aviso do Arduino, não é amostra
+    const cfg = {}; let n = 0; line.replace(/(\w+)=(-?[\d.]+)/g, (_, k, v) => { cfg[k] = +v; n++; });
+    if (n) recebeuCfg(cfg);
+    return;
+  }
+  const m = line.match(/-?\d+(?:\.\d+)?/g);
+  if (!m) { $('parsed').textContent = 'linha sem números — ignorada'; return; }
+  const v = m.map(Number), n = v.length;
+  const modo = $('colRpm').value, ir = modo === 'auto' ? (n >= 2 ? 1 : 0) : +modo;
+  if (ir >= n) { $('parsed').textContent = 'a linha só tem ' + n + ' número(s)'; return; }
+  const ms = ir > 0 ? v[0] : null;
+  $('parsed').textContent = 'entendi: ' + (ms != null ? 'tempo = ' + (ms / 1000).toFixed(1) + ' s · ' : '') + 'rpm = ' + v[ir];
+  pushSample(v[ir], null, ms);
+}
+
+/* ===================== SERIAL ===================== */
+function setStatus(txt, cls) { $('status').className = 'status ' + (cls || ''); $('statusTxt').textContent = txt; }
+const podeConectar = () => ('serial' in navigator) || BR.serie;
+async function conectar() { if (BR.serie) return connectPonte(); return connectWS(); }
+async function connectWS(p) {
+  if (S.demo) toggleDemo();
+  try {
+    port = p || await navigator.serial.requestPort();
+    await port.open({ baudRate: +$('baud').value });
+  } catch (e) {
+    port = null;
+    if (e.name !== 'NotFoundError') setStatus(/open/i.test(e.message) ? 'Porta ocupada — feche o Spyder / Monitor Serial' : 'Erro: ' + e.message, 'bad');
+    return;
+  }
+  lastPort = port;
+  if (S.fromFile) clearData();
+  S.connected = true; S.via = 'webserial'; S.free = false; keepReading = true; ms0 = null;
+  if (S.tStart == null) S.tStart = performance.now();
+  setStatus('Conectado', 'ok'); setTimeout(() => { if (S.connected) enviarCfg('?', true); }, 2500);
+  $('bConn').disabled = true; $('bDisc').disabled = false;
+  const dec = new TextDecoder(); let buf = '', perdida = false;
+  try {
+    while (keepReading && port.readable) {
+      reader = port.readable.getReader();
+      try {
+        for (;;) {
+          const { value, done } = await reader.read(); if (done) break;
+          buf += dec.decode(value, { stream: true });
+          let i; while ((i = buf.indexOf('\n')) >= 0) { const l = buf.slice(0, i).trim(); buf = buf.slice(i + 1); if (l) onLine(l); }
+        }
+      } finally { reader.releaseLock(); }
+    }
+  } catch (e) { perdida = true; setStatus('Conexão perdida: ' + e.message, 'bad'); }
+  try { await port.close(); } catch (e) {}
+  port = null; S.connected = false; $('bConn').disabled = !podeConectar(); $('bDisc').disabled = true;
+  if (!perdida) setStatus('Desconectado');
+}
+
+// Leitura pela ponte (ponte.py + pyserial): a porta, o baud e a placa vêm do próprio painel
+let seqLido = 0;
+function ancora(linhas) {          // lote de linhas: alinha o relógio do Arduino com o do painel pela ÚLTIMA linha
+  if (ms0 != null) return;
+  for (let i = linhas.length - 1; i >= 0; i--) {
+    const m = linhas[i][0] === '#' ? null : linhas[i].match(/-?\d+(?:\.\d+)?/g);
+    if (m && m.length >= 2) { if (S.tStart == null) S.tStart = performance.now(); ms0 = +m[0] - (performance.now() - S.tStart); return; }
+  }
+}
+function perdeu(msg) { S.connected = false; $('bConn').disabled = !podeConectar(); $('bDisc').disabled = true; setStatus(msg, 'bad'); }
+async function connectPonte(anexar) {
+  if (S.demo) toggleDemo();
+  const porta = $('porta').value;
+  if (!anexar) {
+    if (!porta) { setStatus('Nenhuma porta escolhida — ligue o cabo e clique em ↻', 'bad'); return; }
+    setStatus('Abrindo ' + porta + '…');
+    let r; try { r = await api('/api/serial/abrir', { porta, baud: +$('baud').value }); } catch (e) { setStatus('A ponte não respondeu', 'bad'); return; }
+    if (!r.ok) { setStatus(r.erro || 'Não consegui abrir a porta', 'bad'); return; }
+    seqLido = r.ultimo || 0; if (S.fromFile) clearData();
+  }
+  S.connected = true; S.via = 'ponte'; S.free = false; ms0 = null;
+  if (S.tStart == null) S.tStart = performance.now();
+  $('bConn').disabled = true; $('bDisc').disabled = false;
+  setTimeout(() => { if (S.connected) enviarCfg('?', true); }, 2500);
+  let falhas = 0;
+  while (S.connected && S.via === 'ponte') {
+    let r;
+    try { r = await api('/api/serial/ler?desde=' + seqLido); falhas = 0; }
+    catch (e) { if (++falhas > 15) { perdeu('A ponte parou de responder'); break; } await sleep(300); continue; }
+    seqLido = r.ultimo;
+    if (r.linhas.length) { ancora(r.linhas); for (const l of r.linhas) onLine(l); }
+    if (!r.quer) { perdeu(r.erro || 'Conexão encerrada'); break; }
+    if (r.pausada) setStatus('Gravando no Arduino…'); else setStatus('Conectado · ' + r.porta, 'ok');
+    await sleep(120);
+  }
+}
+
+async function disconnect() {
+  if (S.connected && S.via === 'ponte') {
+    S.connected = false; try { await api('/api/serial/fechar', {}); } catch (e) {}
+    $('bConn').disabled = !podeConectar(); $('bDisc').disabled = true; setStatus('Desconectado'); return;
+  }
+  keepReading = false; try { if (reader) await reader.cancel(); } catch (e) {}
+  for (let i = 0; i < 40 && S.connected; i++) await sleep(50);
+}
+
+/* ===================== AJUSTES RÁPIDOS DO ARDUINO ===================== */
+const NOMES = { P: 'Período de envio (ms)', J: 'Janela de cálculo (ms)', M: 'Média móvel (amostras)', F: 'Filtro de pulso falso (%)' };
+let cfgKeys = '';
+function montarCampos(keys) {
+  cfgKeys = keys.join(); $('cfgFields').innerHTML = '';
+  for (const k of keys) { const d = document.createElement('div'); d.innerHTML = '<label class="f"></label><input type="number" step="any">'; d.firstChild.textContent = NOMES[k] || k; d.lastChild.dataset.k = k; $('cfgFields').appendChild(d); }
+}
+function recebeuCfg(cfg) {
+  S.cfgAt = performance.now();
+  const keys = Object.keys(cfg);
+  if (keys.join() !== cfgKeys) montarCampos(keys);          // monta os campos conforme o que o Arduino anunciou
+  for (const inp of $('cfgFields').querySelectorAll('input')) if (document.activeElement !== inp && cfg[inp.dataset.k] !== undefined) inp.value = cfg[inp.dataset.k];
+  $('aStat').className = 'hint ok'; $('aStat').textContent = 'Arduino confirmou: ' + keys.map(k => k + '=' + cfg[k]).join(' · ');
+}
+async function enviarCfg(txt, quieto) {
+  if (S.demo) { demoCmd(txt); return; }
+  const aviso = (t, c) => { $('aStat').className = 'hint ' + (c || ''); $('aStat').textContent = t; };
+  if (!S.connected) { aviso('Conecte o Arduino primeiro.', 'bad'); return; }
+  try {
+    if (S.via === 'ponte') { const r = await api('/api/serial/escrever', { texto: txt }); if (!r.ok) throw new Error(r.erro || 'falha ao enviar'); }
+    else { if (!port || !port.writable) throw new Error('porta fechada'); const w = port.writable.getWriter(); try { await w.write(new TextEncoder().encode(txt + '\n')); } finally { w.releaseLock(); } }
+  } catch (e) { aviso('Não consegui enviar: ' + e.message, 'bad'); return; }
+  const t = performance.now(); if (!quieto) aviso('Enviado, esperando o Arduino confirmar…');
+  setTimeout(() => { if (!(S.cfgAt > t) && S.connected) aviso('O Arduino não respondeu aos ajustes. O código gravado nele aceita comandos (controle_v3.ino)?', quieto ? '' : 'bad'); }, 2500);
+}
+$('bSend').onclick = () => { const f = [...$('cfgFields').querySelectorAll('input')].filter(i => i.value !== ''); if (f.length) enviarCfg(f.map(i => i.dataset.k + '=' + (+i.value)).join(' ')); else enviarCfg('?'); };
+$('bAsk').onclick = () => enviarCfg('?');
+$('bDef').onclick = () => enviarCfg('D');
+
+/* ===================== DEMONSTRAÇÃO (imita o Arduino) ===================== */
+const LIM = { P: [20, 5000], J: [50, 2000], M: [1, 32], F: [0, 90] };
+const DEMO_PADRAO = { P: 100, J: 500, M: 1, F: 50 };
+const DEMO_PL = { b0: 0.0128, a1: 0.69, a0: 0.112 };      // "motor" da demonstração: parecido com a planta, mas não igual
+let demoCfg = Object.assign({}, DEMO_PADRAO), demoV = 300;
+const demoHist = [];
+function demoCmd(txt) {
+  if (/^\s*D\s*$/i.test(txt)) demoCfg = Object.assign({}, DEMO_PADRAO);
+  txt.replace(/([PJMF])=(-?[\d.]+)/gi, (_, k, v) => { k = k.toUpperCase(); demoCfg[k] = Math.min(LIM[k][1], Math.max(LIM[k][0], Math.round(+v))); });
+  demoHist.length = 0;
+  if (S.demo) { clearInterval(demoTimer); demoTimer = setInterval(demoTick, demoCfg.P); }
+  setTimeout(() => onLine('# cfg P=' + demoCfg.P + ' J=' + demoCfg.J + ' M=' + demoCfg.M + ' F=' + demoCfg.F), 80);
+}
+function demoTick() {
+  const ini = num('init'), sp = num('setp'); let v = ini;
+  if (S.t0 != null && S.t1 == null) {
+    const tau = tNow() - S.t0, key = S.kp + '|' + S.ki + '|' + S.kd;
+    if (demoCache.key !== key || demoCache.dur < tau) { const d = Math.max(300, tau * 2); demoCache = { key, dur: d, y: respostaDegrau(S.kp, S.ki, S.kd, d, SIM_DT, DEMO_PL) }; }
+    v = ini + (sp - ini) * demoCache.y[Math.min(demoCache.y.length - 1, Math.max(0, Math.round(tau / SIM_DT)))];
+    demoV = v;
+  } else if (S.t1 != null) { v = ini + (demoV - ini) * Math.exp(-(tNow() - S.t1) / 2.5); }
+  demoHist.push(Math.max(0, v + (Math.random() - 0.5) * 14)); if (demoHist.length > demoCfg.M) demoHist.shift();
+  pushSample(demoHist.reduce((a, b) => a + b, 0) / demoHist.length, S.t0 != null && S.t1 == null ? sp : ini);
+}
+function toggleDemo() {
+  S.demo = !S.demo; $('bDemo').classList.toggle('pri', S.demo);
+  if (S.demo) {
+    if (S.fromFile || !S.connected) clearData();
+    S.tStart = performance.now(); setStatus('Dados falsos', 'ok');
+    demoTimer = setInterval(demoTick, demoCfg.P);
+    demoCmd('?');
+  } else { clearInterval(demoTimer); if (!S.connected) setStatus('Desconectado'); }
+}
+
+/* ===================== AUTOMÁTICO / MANUAL ===================== */
+function ativarAuto() {
+  if (!live() && !D.t.length) { S.free = true; S.tStart = performance.now(); }
+  const now = tNow();
+  if ($('useMeas').checked && D.t.length && now - D.t[D.t.length - 1] < 5) {
+    const k = Math.min(3, D.rpm.length); let s = 0; for (let i = 0; i < k; i++) s += D.rpm[D.rpm.length - 1 - i];
+    $('init').value = (s / k).toFixed(1);
+  }
+  S.t0 = now; S.t1 = null; $('segMsg').textContent = '';
+  S.snap = { kp: S.kp, ki: S.ki, kd: S.kd, ini: num('init'), sp: num('setp'), carga: SIM_COM_CARGA ? 'com' : 'sem' };      // o que valia na hora da troca
+  setView('merged'); $('win').value = 't0';
+}
+function voltarManual() { if (S.t0 != null && S.t1 == null) S.t1 = tNow(); }
+function guardarEnsaio() {
+  const msg = (t, c) => { $('segMsg').className = 'hint ' + (c || ''); $('segMsg').textContent = t; };
+  if (S.t0 == null) { msg('Primeiro faça um ensaio: Ativar Automático e, no fim, Voltar para Manual.', 'bad'); return; }
+  const n = D.t.length, t1 = S.t1 != null ? S.t1 : tNow(), i0 = lower(D.t, n, S.t0), i1 = lower(D.t, n, t1 + 1e-6);
+  if (i1 - i0 < 8) { msg('Trecho curto demais para usar (menos de 8 amostras).', 'bad'); return; }
+  const t = [], r = []; for (let i = i0; i < i1; i++) { t.push(+(D.t[i] - S.t0).toFixed(3)); r.push(+D.rpm[i].toFixed(2)); }
+  const sn = S.snap || { kp: S.kp, ki: S.ki, kd: S.kd, ini: num('init'), sp: num('setp'), carga: SIM_COM_CARGA ? 'com' : 'sem' };
+  msg(''); abrirDlg('novo', { nome: 'Ensaio ' + (MODEL.segs.length + 1), kp: sn.kp, ki: sn.ki, kd: sn.kd, ini: sn.ini, sp: sn.sp, t, rpm: r, usar: true, carga: sn.carga || '', cargaTxt: '', nota: '' });
+}
+
+/* ===================== GRÁFICOS ===================== */
+function lower(x, n, v) { let a = 0, b = n; while (a < b) { const m = (a + b) >> 1; if (x[m] < v) a = m + 1; else b = m; } return a; }
+function niceStep(r) { const p = Math.pow(10, Math.floor(Math.log10(r))), f = r / p; return (f < 1.5 ? 1 : f < 3.5 ? 2 : f < 7.5 ? 5 : 10) * p; }
+function prep(cv) {
+  const dpr = window.devicePixelRatio || 1, w = cv.clientWidth, h = cv.clientHeight; if (!w || !h) return null;
+  if (cv.width !== Math.round(w * dpr) || cv.height !== Math.round(h * dpr)) { cv.width = Math.round(w * dpr); cv.height = Math.round(h * dpr); }
+  const g = cv.getContext('2d'); g.setTransform(dpr, 0, 0, dpr, 0, 0); g.fillStyle = C.panel; g.fillRect(0, 0, w, h);
+  return { g, w, h };
+}
+const fmtTick = v => String(Math.round(v * 1000) / 1000);
+
+function drawChart(cv, o) {
+  const P = prep(cv); if (!P) return; const { g, w, h } = P;
+  const L = 58, R = 16, T = 10, B = 38, pw = w - L - R, ph = h - T - B, xmin = o.xmin, xmax = o.xmax, xoff = o.xoff || 0;
+  let lo = Infinity, hi = -Infinity;
+  for (const s of o.series) {
+    const i0 = Math.max(0, lower(s.x, s.n, xmin) - 1), i1 = Math.min(s.n, lower(s.x, s.n, xmax) + 1);
+    for (let i = i0; i < i1; i++) { let v = s.y[i]; if (s.clip) v = Math.min(2600, Math.max(-300, v)); if (v < lo) lo = v; if (v > hi) hi = v; }
+  }
+  for (const v of (o.include || [])) { if (v < lo) lo = v; if (v > hi) hi = v; }
+  if (!isFinite(lo)) { lo = 0; hi = 1000; }
+  let ymin, ymax;
+  if (o.ymode === 'fix') { ymin = 0; ymax = Math.max(1800, hi * 1.05); }
+  else if (o.ymode === 'zero') { ymin = Math.min(0, lo); ymax = Math.max(hi * 1.08, 50); }
+  else { const pad = Math.max(20, (hi - lo) * 0.1); ymin = lo - pad; ymax = hi + pad; }
+  const X = x => L + (x - xmin) / (xmax - xmin) * pw, Y = y => T + (1 - (y - ymin) / (ymax - ymin)) * ph;
+
+  g.font = '11.5px ui-monospace,Consolas,monospace'; g.lineWidth = 1;
+  const ys = niceStep((ymax - ymin) / 6), xs = niceStep((xmax - xmin) / Math.max(3, pw / 90));
+  g.textAlign = 'right'; g.textBaseline = 'middle';
+  for (let v = Math.ceil(ymin / ys) * ys; v <= ymax + 1e-9; v += ys) {
+    const py = Math.round(Y(v)) + .5; g.strokeStyle = C.grid; g.beginPath(); g.moveTo(L, py); g.lineTo(L + pw, py); g.stroke();
+    g.fillStyle = C.text; g.fillText(fmtTick(v), L - 8, py);
+  }
+  g.textAlign = 'center'; g.textBaseline = 'top';
+  for (let v = Math.ceil((xmin - xoff) / xs) * xs; v <= xmax - xoff + 1e-9; v += xs) {
+    const px = Math.round(X(v + xoff)) + .5; g.strokeStyle = C.grid; g.beginPath(); g.moveTo(px, T); g.lineTo(px, T + ph); g.stroke();
+    g.fillStyle = C.text; g.fillText(fmtTick(v), px, T + ph + 6);
+  }
+  g.strokeStyle = C.axis; g.strokeRect(L + .5, T + .5, pw, ph);
+  g.fillStyle = C.text; g.font = '11.5px "Segoe UI",system-ui,sans-serif';
+  g.fillText(o.xlabel, L + pw / 2, h - 14);
+  g.save(); g.translate(13, T + ph / 2); g.rotate(-Math.PI / 2); g.textBaseline = 'middle'; g.fillText('Velocidade (rpm)', 0, 0); g.restore();
+
+  g.save(); g.beginPath(); g.rect(L, T, pw, ph); g.clip();
+  for (const b of (o.bands || [])) { g.fillStyle = b.color; g.fillRect(L, Y(b.y1), pw, Y(b.y0) - Y(b.y1)); }
+  for (const s of o.series) {
+    const i0 = Math.max(0, lower(s.x, s.n, xmin) - 1), i1 = Math.min(s.n, lower(s.x, s.n, xmax) + 1);
+    if (i1 - i0 < 1) continue;
+    g.strokeStyle = s.color; g.lineWidth = s.width || 2; g.setLineDash(s.dash || []); g.lineJoin = 'round'; g.beginPath();
+    for (let i = i0; i < i1; i++) { const px = X(s.x[i]), py = Math.max(-5000, Math.min(5000, Y(s.y[i]))); i === i0 ? g.moveTo(px, py) : g.lineTo(px, py); }
+    g.stroke();
+  }
+  g.setLineDash([]);
+  for (const v of (o.vlines || [])) {
+    if (v.x < xmin || v.x > xmax) continue; const px = Math.round(X(v.x)) + .5;
+    g.strokeStyle = v.color; g.lineWidth = 1.2; g.setLineDash([5, 4]); g.beginPath(); g.moveTo(px, T); g.lineTo(px, T + ph); g.stroke(); g.setLineDash([]);
+    g.fillStyle = v.color; g.textAlign = v.right ? 'right' : 'left'; g.textBaseline = 'top'; g.fillText(v.label, px + (v.right ? -5 : 5), T + 5);
+  }
+  for (const m of (o.marks || [])) { g.fillStyle = m.color; g.beginPath(); g.arc(X(m.x), Y(m.y), 4.5, 0, 7); g.fill(); }
+  if (cv._mx != null && cv._mx > L && cv._mx < L + pw) {            // leitura sob o mouse
+    const xv = xmin + (cv._mx - L) / pw * (xmax - xmin), rows = [];
+    g.strokeStyle = '#4a5d72'; g.lineWidth = 1; g.beginPath(); g.moveTo(cv._mx + .5, T); g.lineTo(cv._mx + .5, T + ph); g.stroke();
+    for (const s of o.series) {
+      if (!s.label || !s.n || xv < s.x[0] || xv > s.x[s.n - 1]) continue;
+      const i = Math.min(s.n - 1, Math.max(1, lower(s.x, s.n, xv))), x0 = s.x[i - 1], x1 = s.x[i];
+      const yv = s.n === 1 ? s.y[0] : s.y[i - 1] + (s.y[i] - s.y[i - 1]) * (x1 > x0 ? (xv - x0) / (x1 - x0) : 0);
+      rows.push([s.label + ' ' + yv.toFixed(1), s.color]);
+      g.fillStyle = s.color; g.beginPath(); g.arc(cv._mx, Y(yv), 3.5, 0, 7); g.fill();
+    }
+    rows.unshift(['t = ' + (xv - xoff).toFixed(1) + ' s', C.text]);
+    g.font = '11.5px ui-monospace,Consolas,monospace';
+    const bw = Math.max(...rows.map(r => g.measureText(r[0]).width)) + 16, bh = rows.length * 16 + 10;
+    const bx = cv._mx + 12 + bw > L + pw ? cv._mx - 12 - bw : cv._mx + 12, by = T + 26;
+    g.fillStyle = 'rgba(8,12,17,.92)'; g.fillRect(bx, by, bw, bh); g.strokeStyle = '#2b3a4a'; g.strokeRect(bx + .5, by + .5, bw, bh);
+    g.textAlign = 'left'; g.textBaseline = 'top'; rows.forEach((r, i) => { g.fillStyle = r[1]; g.fillText(r[0], bx + 8, by + 6 + i * 16); });
+  }
+  g.restore();
+}
+
+// ---- lugar das raízes ----
+let rlCache = { key: '', pts: null };
+function drawRL(cv) {
+  const P = prep(cv); if (!P) return; const { g, w, h } = P;
+  const key = S.ki + '|' + S.kd + '|' + pKey();
+  if (rlCache.key !== key) {
+    const pts = [];
+    for (let i = 0; i < 420; i++) { const k = i < 150 ? 1e-4 + 1.5 * i / 150 : 1.5 + 13.5 * (i - 150) / 269; for (const r of raizes(tfMalhaFechada(k, S.ki, S.kd).den, 60)) pts.push(r); }
+    rlCache = { key, pts };
+  }
+  const pa = plantaAtiva(), ol = raizes([1, pa.a1, pa.a0]); if (S.ki > 1e-5) ol.push([0, 0]);
+  const zc = S.kd > 1e-5 ? raizes([1, 1 / S.kd, S.ki / S.kd]) : S.ki > 1e-5 ? [[-S.ki, 0]] : [];
+  const cl = raizes(tfMalhaFechada(S.kp, S.ki, S.kd).den);
+  let xr = 0.3, yr = 0.2;
+  for (const p of ol.concat(cl)) { xr = Math.max(xr, -p[0] * 1.2); yr = Math.max(yr, Math.abs(p[1]) * 1.35); }
+  yr = Math.max(yr, xr * 0.55);
+  const xmin = -xr, xmax = Math.max(xr * 0.18, ...cl.map(p => p[0] * 1.3)), ymin = -yr, ymax = yr;
+  const L = 58, R = 16, T = 10, B = 38, pw = w - L - R, ph = h - T - B;
+  const X = x => L + (x - xmin) / (xmax - xmin) * pw, Y = y => T + (1 - (y - ymin) / (ymax - ymin)) * ph;
+  g.fillStyle = 'rgba(255,107,107,.09)'; g.fillRect(X(0), T, L + pw - X(0), ph);
+  g.font = '11.5px ui-monospace,Consolas,monospace'; g.lineWidth = 1;
+  const ys = niceStep((ymax - ymin) / 6), xs = niceStep((xmax - xmin) / Math.max(3, pw / 90));
+  g.textAlign = 'right'; g.textBaseline = 'middle';
+  for (let v = Math.ceil(ymin / ys) * ys; v <= ymax + 1e-9; v += ys) { const py = Math.round(Y(v)) + .5; g.strokeStyle = C.grid; g.beginPath(); g.moveTo(L, py); g.lineTo(L + pw, py); g.stroke(); g.fillStyle = C.text; g.fillText(fmtTick(v), L - 8, py); }
+  g.textAlign = 'center'; g.textBaseline = 'top';
+  for (let v = Math.ceil(xmin / xs) * xs; v <= xmax + 1e-9; v += xs) { const px = Math.round(X(v)) + .5; g.strokeStyle = C.grid; g.beginPath(); g.moveTo(px, T); g.lineTo(px, T + ph); g.stroke(); g.fillStyle = C.text; g.fillText(fmtTick(v), px, T + ph + 6); }
+  g.strokeStyle = C.axis; g.strokeRect(L + .5, T + .5, pw, ph);
+  g.fillStyle = C.text; g.font = '11.5px "Segoe UI",system-ui,sans-serif';
+  g.fillText('Eixo real σ (rad/s) · ramos com Kp de 0 a 15', L + pw / 2, h - 14);
+  g.save(); g.translate(13, T + ph / 2); g.rotate(-Math.PI / 2); g.textBaseline = 'middle'; g.fillText('Eixo imaginário jω (rad/s)', 0, 0); g.restore();
+  g.save(); g.beginPath(); g.rect(L, T, pw, ph); g.clip();
+  g.strokeStyle = '#4a5d72'; g.beginPath(); g.moveTo(L, Y(0) + .5); g.lineTo(L + pw, Y(0) + .5); g.moveTo(X(0) + .5, T); g.lineTo(X(0) + .5, T + ph); g.stroke();
+  g.strokeStyle = 'rgba(61,220,151,.55)'; g.setLineDash([2, 4]); g.beginPath(); g.moveTo(X(0), Y(0)); g.lineTo(X(xmin), Y(-xmin)); g.moveTo(X(0), Y(0)); g.lineTo(X(xmin), Y(xmin)); g.stroke(); g.setLineDash([]);
+  g.fillStyle = 'rgba(61,220,151,.8)'; g.textAlign = 'left'; g.textBaseline = 'bottom'; if (-xmin * 0.5 < ymax) g.fillText('ζ = 0,707', X(xmin * 0.5) + 6, Y(-xmin * 0.5) - 2);
+  g.fillStyle = C.sim; for (const p of rlCache.pts) { g.fillRect(X(p[0]) - 1.1, Y(p[1]) - 1.1, 2.2, 2.2); }
+  g.strokeStyle = C.bad; g.lineWidth = 2.2; for (const p of ol) { const x = X(p[0]), y = Y(p[1]); g.beginPath(); g.moveTo(x - 5, y - 5); g.lineTo(x + 5, y + 5); g.moveTo(x - 5, y + 5); g.lineTo(x + 5, y - 5); g.stroke(); }
+  g.strokeStyle = C.ok; g.lineWidth = 2; for (const p of zc) { g.beginPath(); g.arc(X(p[0]), Y(p[1]), 5.5, 0, 7); g.stroke(); }
+  g.fillStyle = '#fff'; g.font = '17px sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; for (const p of cl) g.fillText('★', X(p[0]), Y(p[1]) + 1);
+  g.fillStyle = 'rgba(255,107,107,.8)'; g.font = '11px "Segoe UI",system-ui,sans-serif'; g.textAlign = 'right'; g.textBaseline = 'top'; g.fillText('instável', L + pw - 5, T + 5);
+  g.restore();
+}
+
+/* ===================== DESENHO DE CADA ABA ===================== */
+function txtPolos(polos) { return polos.map(p => p[0].toFixed(3) + (p[1] ? (p[1] > 0 ? ' + ' : ' − ') + Math.abs(p[1]).toFixed(3) + 'j' : '')); }
+
+function renderEnsaio() {
+  const now = tNow(), merged = S.view === 'merged', n = D.t.length, ini = num('init'), sp = num('setp');
+  const auto = S.t0 != null && S.t1 == null, fim = S.t1 != null ? S.t1 : now;
+  let w = $('win').value, xmin, xmax;
+  if (w === 't0' && S.t0 == null) w = '120';
+  if (w === 'all') { xmin = n ? Math.min(0, D.t[0]) : 0; xmax = Math.max(now, 10); }
+  else if (w === 't0') { xmin = S.t0 - 5; xmax = Math.max(S.t0 + 60, now + 2); }
+  else { xmax = Math.max(now, +w); xmin = xmax - (+w); }
+  const series = [
+    { x: D.t, y: D.sp, n, color: C.sp, width: 1.4, dash: [6, 5] },
+    { x: D.t, y: D.rpm, n, color: C.meas, width: 2, label: 'medida' }];
+  const vl = [];
+  if (S.t0 != null) {
+    vl.push({ x: S.t0, color: C.t0, label: 'automático' });
+    if (S.t1 != null) vl.push({ x: S.t1, color: C.text, label: 'manual' });
+    if (merged) {
+      const tEnd = Math.min(fim, xmax) - S.t0;
+      if (tEnd >= 0) {
+        const y = getSim(tEnd), k0 = Math.max(0, Math.floor((xmin - S.t0) / SIM_DT)), k1 = Math.min(y.length - 1, Math.floor(tEnd / SIM_DT));
+        const m = Math.max(0, k1 - k0 + 1), sx = new Float64Array(m), sy = new Float64Array(m);
+        for (let i = 0; i < m; i++) { sx[i] = S.t0 + (k0 + i) * SIM_DT; sy[i] = ini + (sp - ini) * y[k0 + i]; }
+        series.push({ x: sx, y: sy, n: m, color: C.sim, width: 2.2, label: 'modelo', clip: true });
+      }
+    }
+  }
+  const band = Math.abs(sp - ini) * 0.02;
+  drawChart($('cLive'), {
+    xmin, xmax, series, vlines: vl, ymode: $('ymode').value, xoff: S.t0 != null ? S.t0 : 0,
+    xlabel: S.t0 != null ? 'Tempo desde a troca para Automático (s)' : 'Tempo desde o início do registro (s)',
+    bands: S.t0 != null ? [{ y0: sp - band, y1: sp + band, color: 'rgba(61,220,151,.10)' }] : [],
+    include: merged && S.t0 != null ? [sp] : []
+  });
+
+  const H = +$('hor').value, M = metricas(S.kp, S.ki, S.kd, H);
+  if (!merged) {
+    const m = M.yu.length, px = new Float64Array(m), py = new Float64Array(m);
+    for (let i = 0; i < m; i++) { px[i] = i * SIM_DT; py[i] = ini + (sp - ini) * M.yu[i]; }
+    const tau = auto ? now - S.t0 : -1;
+    drawChart($('cSim'), {
+      xmin: 0, xmax: H, ymode: $('ymode').value, xlabel: 'Tempo após a troca para Automático (s)', include: [ini, sp],
+      bands: [{ y0: sp - band, y1: sp + band, color: 'rgba(61,220,151,.13)' }],
+      series: [{ x: [0, H], y: [sp, sp], n: 2, color: C.sp, width: 1.4, dash: [6, 5] }, { x: px, y: py, n: m, color: C.sim, width: 2.4, label: 'modelo', clip: true }],
+      marks: M.estavel && M.mp > 0.5 ? [{ x: M.tp, y: ini + (sp - ini) * M.yu[M.imax], color: C.bad }] : [],
+      vlines: tau >= 0 && tau <= H ? [{ x: tau, color: C.t0, label: 'agora' }] : []
+    });
+  }
+  // comparação modelo × medido
+  $('mMp').textContent = !M.estavel || M.mp > 500 ? 'diverge' : M.mp.toFixed(1) + ' %';
+  $('mTp').textContent = M.tp > 0 ? M.tp.toFixed(1) + ' s' : '—';
+  $('mTs').textContent = M.ts == null ? '> ' + H + ' s' : M.ts.toFixed(1) + ' s';
+  let E = null;
+  if (S.t0 != null) { const i0 = lower(D.t, n, S.t0), i1 = lower(D.t, n, fim + 1e-6); E = medidasDe(D.t.slice(i0, i1).map(v => v - S.t0), D.rpm.slice(i0, i1), ini, sp); }
+  const f1 = (v, u) => v == null ? '—' : v.toFixed(1) + u;
+  $('eMp').textContent = E ? f1(E.mp, ' %') : '—'; $('eTp').textContent = E ? f1(E.tp, ' s') : '—';
+  $('eTs').textContent = E ? (E.ts === 'fora' ? 'ainda não' : f1(E.ts, ' s')) : '—';
+  // leituras
+  const u = v => v + '<i>rpm</i>';
+  if (n) { const r = D.rpm[n - 1], s = D.sp[n - 1]; $('vRpm').innerHTML = u(r.toFixed(1)); $('vSp').innerHTML = u(s.toFixed(0)); $('vErr').innerHTML = u((s - r).toFixed(1)); }
+  else { $('vRpm').textContent = $('vSp').textContent = $('vErr').textContent = '—'; }
+  if (S.t0 != null && now >= S.t0) {
+    $('vSim').innerHTML = auto ? u(Math.min(99999, Math.max(-99999, modeloEm(now - S.t0))).toFixed(1)) : '—';
+    let s2 = 0, c = 0; for (let i = lower(D.t, n, S.t0), i1 = lower(D.t, n, fim + 1e-6); i < i1; i++) { const e = D.rpm[i] - modeloEm(D.t[i] - S.t0); s2 += e * e; c++; }
+    $('vRmse').innerHTML = c ? u(Math.min(99999, Math.sqrt(s2 / c)).toFixed(1)) : '—';
+  } else { $('vSim').textContent = $('vRmse').textContent = '—'; }
+  $('modo').className = 'modo' + (auto ? ' auto' : ''); $('modoTxt').textContent = auto ? 'AUTOMÁTICO' : 'MANUAL';
+  $('modoT').textContent = auto ? 'há ' + (now - S.t0).toFixed(1) + ' s' : S.t1 != null ? 'ensaio de ' + (S.t1 - S.t0).toFixed(1) + ' s' : 't = ' + now.toFixed(1) + ' s';
+  $('nSamp').textContent = n + ' amostras' + (S.fromFile ? ' (arquivo)' : '');
+}
+
+function renderModelo() {
+  const seg = MODEL.segs.find(g => g.id === S.verSeg) || null;
+  const ini = seg ? seg.ini : num('init'), sp = seg ? seg.sp : num('setp');
+  const H = Math.max(120, seg ? Math.ceil(seg.t[seg.t.length - 1] / 10) * 10 : 0), M = metricas(S.kp, S.ki, S.kd, H);
+  const m = M.yu.length, px = new Float64Array(m), py = new Float64Array(m);
+  for (let i = 0; i < m; i++) { px[i] = i * SIM_DT; py[i] = ini + (sp - ini) * M.yu[i]; }
+  const band = Math.abs(sp - ini) * 0.02;
+  const series = [{ x: [0, H], y: [sp, sp], n: 2, color: C.sp, width: 1.4, dash: [6, 5] }];
+  if (seg) series.push({ x: seg.t, y: seg.rpm, n: seg.t.length, color: C.meas, width: 1.8, label: 'medida' });
+  series.push({ x: px, y: py, n: m, color: C.sim, width: 2.4, label: 'modelo', clip: true });
+  if (S.modChart !== 'rl') drawChart($('cResp'), { xmin: 0, xmax: H, ymode: 'auto', xlabel: 'Tempo após a troca para Automático (s)', include: [ini, sp], series,
+    bands: [{ y0: sp - band, y1: sp + band, color: 'rgba(61,220,151,.13)' }],
+    marks: M.estavel && M.mp > 0.5 ? [{ x: M.tp, y: ini + (sp - ini) * M.yu[M.imax], color: C.bad }] : [] });
+  if (S.modChart === 'rl') drawRL($('cRL'));
+  $('lgSeg').classList.toggle('hide', !seg); if (seg) $('lgSegTxt').textContent = seg.nome;
+  $('gStab').innerHTML = M.estavel ? '<span class="badge ok">estável</span>' : '<span class="badge bad">instável</span>';
+  $('gResp').textContent = (!M.estavel || M.mp > 500 ? 'diverge' : M.mp.toFixed(1) + ' %') + ' · ' + (M.tp > 0 ? M.tp.toFixed(1) + ' s' : '—') + ' · ' + (M.ts == null ? '> ' + H + ' s' : M.ts.toFixed(1) + ' s');
+  $('gZw').textContent = M.zeta.toFixed(3) + ' · ' + M.wn.toFixed(3) + ' rad/s';
+  $('gPoles').innerHTML = txtPolos(M.polos).join('<br>');
+  $('gRouth').textContent = S.ki > 0 ? (M.tf.c2 * M.tf.c1 - M.tf.c0).toFixed(4) : '—';
+}
+
+function render() {
+  if (S.page === 'pgEnsaio') renderEnsaio(); else if (S.page === 'pgModelo') renderModelo(); else if (S.page === 'pgGaleria') galeriaTick();
+  if (DLG.w) dlgDesenhar();
+}
+
+/* ===================== ABA MODELO: planta e ensaios ===================== */
+function mostrarPlanta() {
+  const f = v => +v.toPrecision(4);
+  $('tfNum').textContent = f(PLANT.b0); $('tfDen').textContent = 's² + ' + f(PLANT.a1) + ' s + ' + f(PLANT.a0);
+  for (const [id, k] of [['pB0', 'b0'], ['pA1', 'a1'], ['pA0', 'a0']]) if (document.activeElement !== $(id)) $(id).value = f(PLANT[k]);
+  $('pK').textContent = (PLANT.b0 / PLANT.a0).toFixed(4);
+  $('pPoles').textContent = txtPolos(raizes([1, PLANT.a1, PLANT.a0])).join('  ,  ');
+  $('pSrc').textContent = MODEL.origem === 'professor' ? 'valores do script do professor' : MODEL.origem === 'manual' ? 'digitada à mão' : MODEL.info;
+  $('bUndo').disabled = !MODEL.anterior;
+  const hs = $('histSel');
+  if (document.activeElement !== hs) {
+    hs.innerHTML = ''; hs.add(new Option(MODEL.hist.length ? 'Plantas anteriores (' + MODEL.hist.length + ') — escolha para restaurar' : 'Nenhuma planta anterior ainda', '')); hs.disabled = !MODEL.hist.length;
+    MODEL.hist.forEach((h, i) => hs.add(new Option('trocada em ' + new Date(h.quando).toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' }) + ' · ganho ' + (h.planta.b0 / h.planta.a0).toFixed(3) + ' · ' + (h.origem === 'professor' ? 'do professor' : h.origem === 'manual' ? 'digitada' : (h.info || 'ajustada')), String(i))));
+  }
+  const pc = plantaCom(PLANT, CARGA_F), k0 = PLANT.b0 / PLANT.a0, k1 = pc.b0 / pc.a0;
+  $('cTfNum').textContent = f(pc.b0); $('cTfDen').textContent = 's² + ' + f(pc.a1) + ' s + ' + f(pc.a0);
+  for (const k of ['kb', 'ka', 'kc']) { const el = $('fat_' + k); if (document.activeElement !== el) el.value = +CARGA_F[k].toPrecision(4); $('liv_' + k).checked = !!CARGA_LIVRE[k]; }
+  $('cK').textContent = k1.toFixed(4) + (Math.abs(k1 / k0 - 1) < 5e-4 ? ' (igual)' : ' (' + (k1 > k0 ? '+' : '−') + Math.abs((k1 / k0 - 1) * 100).toFixed(0) + ' %)');
+  $('cPoles').textContent = txtPolos(raizes([1, pc.a1, pc.a0])).join('  ,  ');
+}
+function definirPlanta(pl, origem, info, fator) {
+  const antes = { planta: PLANT, fator: CARGA_F, origem: MODEL.origem, info: MODEL.info };
+  MODEL.anterior = antes; MODEL.hist.unshift(Object.assign({ quando: Date.now() }, antes)); MODEL.hist.length = Math.min(MODEL.hist.length, 12);
+  PLANT = { b0: pl.b0, a1: pl.a1, a0: pl.a0 }; if (fator) CARGA_F = { kb: fator.kb, ka: fator.ka, kc: fator.kc };
+  MODEL.origem = origem; MODEL.info = info || '';
+  salvarModelo(); mostrarPlanta(); renderSegs();
+}
+// Célula de Mp / acomodação: mostra o valor extraído; se você digitar outro, o seu vale (fica em laranja). Apagar volta ao automático.
+function parseManual(txt, aceitaNao) {        // texto digitado -> número, 'fora' (não acomodou) ou undefined (volta ao automático)
+  const t = String(txt).trim().toLowerCase().replace(',', '.');
+  if (t === '' || t === '—') return undefined;
+  if (aceitaNao && /^(n|não|nao|fora)/.test(t)) return 'fora';
+  const v = parseFloat(t); return isFinite(v) && v >= 0 ? v : undefined;
+}
+function campoManual(td, g, chave, auto, fmt, un, aceitaNao) {
+  const man = g[chave] !== undefined && g[chave] !== null, val = man ? g[chave] : auto;
+  td.innerHTML = '<input type="text" class="mm">';
+  const inp = td.firstChild;
+  inp.value = val === null ? '—' : fmt(val); inp.classList.toggle('man', man);
+  inp.title = man ? 'Valor digitado por você (o automático seria ' + (auto === null ? '—' : fmt(auto)) + '). Apague o campo para voltar ao automático.'
+                  : 'Valor extraído automaticamente. Clique e digite outro se estiver errado.';
+  inp.onfocus = () => inp.select();
+  inp.onchange = () => {
+    const v = parseManual(inp.value, aceitaNao);
+    if (v === undefined) delete g[chave]; else g[chave] = v;
+    salvarModelo(); renderSegs();
+  };
+}
+function noModelo(g) { return g.naEstimacao !== false; }      // o ensaio aparece na lista da aba Modelo?
+function renderSegs() {
+  const tb = $('segTab'); tb.innerHTML = '';
+  const lista = MODEL.segs.filter(noModelo);
+  $('segEmpty').classList.toggle('hide', lista.length > 0); $('marcas').classList.toggle('hide', !lista.length);
+  if (!lista.length) return;
+  tb.insertAdjacentHTML('beforeend', '<tr><th title="Entra na estimação">usar</th><th>ensaio</th><th>Kp / Ki / Kd</th><th title="Condição de carga do ensaio">carga</th><th>Mp (%)</th><th>acomod. (s)</th><th title="Distância média entre a curva medida e o modelo atual">erro (rpm)</th><th></th></tr>');
+  for (const g of lista) {
+    const E = medidasDe(g.t, g.rpm, g.ini, g.sp), tr = document.createElement('tr'); if (g.id === S.verSeg) tr.className = 'sel';
+    tr.innerHTML = '<td><input type="checkbox"></td><td><input type="text"></td><td></td><td></td><td></td><td></td><td></td><td><button class="btn sm">ver</button><button class="x" title="Tirar da aba Modelo (o ensaio continua na Galeria)">✕</button></td>';
+    const td = tr.children;
+    td[0].firstChild.checked = g.usar; td[0].firstChild.onchange = e => { g.usar = e.target.checked; salvarModelo(); };
+    td[1].firstChild.value = g.nome; td[1].firstChild.onchange = e => { g.nome = e.target.value; salvarModelo(); };
+    td[2].innerHTML = '<input type="number" step="any" min="0" max="10"><input type="number" step="any" min="0" max="10"><input type="number" step="any" min="0" max="10">';
+    ['kp', 'ki', 'kd'].forEach((k, i) => { const inp = td[2].children[i]; inp.value = g[k]; inp.onchange = () => { const v = parseFloat(inp.value); if (isFinite(v) && v >= 0) { g[k] = Math.min(GMAX, v); salvarModelo(); } renderSegs(); }; });
+    td[3].textContent = g.carga === 'com' ? 'com' : g.carga === 'sem' ? 'sem' : '—'; td[3].title = cargaDe(g) || 'Carga não informada (conta como sem carga)';
+    tr.title = 'Degrau de ' + Math.round(g.ini) + ' para ' + Math.round(g.sp) + ' rpm · ' + g.t[g.t.length - 1].toFixed(0) + ' s de dados' + (cargaDe(g) ? ' · ' + cargaDe(g) : '') + (g.nota ? '\nNota: ' + g.nota : '');
+    campoManual(td[4], g, 'mpMan', E ? E.mp : null, v => v.toFixed(1), '', false);
+    campoManual(td[5], g, 'tsMan', E ? (E.ts === 'fora' ? 'fora' : E.ts) : null, v => v === 'fora' ? 'não' : v.toFixed(1), '', true);
+    td[6].textContent = Math.min(9999, erroEnsaio(g, plantaDe(g, PLANT, CARGA_F))).toFixed(1);
+    td[7].firstChild.onclick = () => { S.verSeg = S.verSeg === g.id ? null : g.id; if (S.verSeg) { setGains(g.kp, g.ki, g.kd); setCargaSim(g.carga === 'com'); } renderSegs(); };
+    td[7].lastChild.onclick = () => { g.naEstimacao = false; if (S.verSeg === g.id) S.verSeg = null; salvarModelo(); renderSegs(); if (S.page === 'pgGaleria') montarGaleria(); };
+    tb.appendChild(tr);
+  }
+}
+$('bFit').onclick = () => {
+  const segs = MODEL.segs.filter(g => noModelo(g) && g.usar), msg = (t, c) => { $('fitMsg').className = 'hint ' + (c || ''); $('fitMsg').textContent = t; };
+  if (!segs.length) { msg('Marque pelo menos um ensaio na coluna "usar".', 'bad'); return; }
+  msg('Calculando…');
+  setTimeout(() => {
+    const r = ajustarPlanta(segs, PLANT, CARGA_F, CARGA_LIVRE), quer = ['kb', 'ka', 'kc'].some(k => CARGA_LIVRE[k]);
+    const aviso = (quer && !(r.temCom && r.temSem) ? ' O efeito da carga não foi estimado: marque pelo menos um ensaio sem carga e um com carga.' : '')
+      + (r.temCom && !r.temSem ? ' Só há ensaios com carga: a planta sem carga foi ajustada para que, com os multiplicadores atuais, explique estes ensaios.' : '');
+    if (!(r.depois < r.antes * 0.999)) { msg('A planta atual já é a que melhor explica estes ensaios (erro médio ' + r.antes.toFixed(1) + ' rpm). Nada mudou.' + aviso, 'ok'); return; }
+    const nCom = segs.filter(g => g.carga === 'com').length, NOME = { kb: 'b0', ka: 'a1', kc: 'a0' };
+    definirPlanta(r.planta, 'ajuste', 'ajustada em ' + new Date().toLocaleString('pt-BR', { dateStyle: 'short', timeStyle: 'short' }) + ' com ' + segs.length + ' ensaio(s)' + (nCom ? ', ' + nCom + ' com carga' : ''), r.fator);
+    msg('Erro médio entre modelo e medida: ' + r.antes.toFixed(1) + ' rpm antes → ' + r.depois.toFixed(1) + ' rpm depois.'
+      + (r.chaves.length ? ' Efeito da carga estimado: ' + r.chaves.map(k => '× ' + r.fator[k].toFixed(2) + ' em ' + NOME[k]).join(', ') + '.' : '')
+      + (segs.length < 2 ? ' Com um ensaio só, vários conjuntos de números explicam a mesma curva: junte ensaios com ganhos diferentes.' : '') + aviso, 'ok');
+  }, 30);
+};
+$('bUndo').onclick = () => { const a = MODEL.anterior; if (!a) return; PLANT = a.planta; if (a.fator) CARGA_F = a.fator; MODEL.origem = a.origem; MODEL.info = a.info; MODEL.anterior = null; salvarModelo(); mostrarPlanta(); renderSegs(); $('fitMsg').textContent = ''; };
+$('histSel').onchange = () => { const h = MODEL.hist[+$('histSel').value]; $('histSel').blur(); if (!h) return; definirPlanta(h.planta, h.origem, h.info, h.fator); $('fitMsg').className = 'hint ok'; $('fitMsg').textContent = 'Planta anterior restaurada (a que estava valendo ficou no histórico).'; };
+for (const k of ['kb', 'ka', 'kc']) {
+  $('fat_' + k).addEventListener('change', () => { const v = parseFloat($('fat_' + k).value); if (!(v >= 0.02 && v <= 50)) { mostrarPlanta(); return; } definirPlanta(PLANT, MODEL.origem, MODEL.info, Object.assign({}, CARGA_F, { [k]: v })); });
+  $('liv_' + k).addEventListener('change', () => { CARGA_LIVRE[k] = $('liv_' + k).checked; salvarModelo(); });
+}
+$('bCarga1').onclick = () => definirPlanta(PLANT, MODEL.origem, MODEL.info, { kb: 1, ka: 1, kc: 1 });
+$('bProf').onclick = () => { definirPlanta(PROF, 'professor'); $('fitMsg').textContent = ''; };
+for (const [id, k] of [['pB0', 'b0'], ['pA1', 'a1'], ['pA0', 'a0']]) $(id).addEventListener('change', () => {
+  const v = parseFloat($(id).value); if (!(v > 0)) { mostrarPlanta(); return; }
+  const pl = Object.assign({}, PLANT); pl[k] = v; definirPlanta(pl, 'manual');
+});
+$('bSix').onclick = () => {
+  const n = D.t.length, msg = (t, c) => { $('fitMsg').className = 'hint ' + (c || ''); $('fitMsg').textContent = t; };
+  let feitos = 0;
+  PROF6.forEach(([a, b], i) => {
+    const i0 = lower(D.t, n, a), i1 = lower(D.t, n, b + 1e-6); if (i1 - i0 < 8) return;
+    const t = [], r = []; for (let j = i0; j < i1; j++) { t.push(+(D.t[j] - a).toFixed(3)); r.push(D.rpm[j]); }
+    MODEL.segs.push({ id: Date.now() + i, nome: 'Ensaio ' + (i + 1) + ' (prof.)', kp: PRESETS[i][0], ki: PRESETS[i][1], kd: PRESETS[i][2], ini: 300, sp: 600, t, rpm: r, usar: true }); feitos++;
+  });
+  if (!feitos) { msg('Carregue antes, na aba Ensaio, o CSV dos seis ensaios (o que o script do professor usa). Os instantes de cada ensaio são os do script.', 'bad'); return; }
+  salvarModelo(); renderSegs(); msg(feitos + ' ensaio(s) criado(s) com os instantes e ganhos do script do professor.', 'ok');
+};
+
+/* ===================== INTERFACE ===================== */
+function setPage(p) {
+  S.page = p; document.querySelectorAll('.page').forEach(e => e.classList.toggle('on', e.id === p));
+  document.querySelectorAll('#tabs button').forEach(b => b.classList.toggle('on', b.dataset.p === p));
+  if (p === 'pgModelo') { mostrarPlanta(); renderSegs(); }
+  if (p === 'pgGaleria') montarGaleria();
+  render();
+}
+$('tabs').addEventListener('click', e => { if (e.target.dataset.p) setPage(e.target.dataset.p); });
+function setView(v) {
+  S.view = v; document.querySelectorAll('#segView button').forEach(b => b.classList.toggle('on', b.dataset.v === v));
+  const m = v === 'merged'; $('boxSim').classList.toggle('hide', m); $('lblHor').classList.toggle('hide', m); $('lgSimLive').classList.toggle('hide', !m);
+  $('tLive').textContent = m ? 'Sensor × modelo no mesmo gráfico' : 'Tempo real · sensor';
+}
+// controles de ganho (aparecem na aba Ensaio e na aba Modelo, sempre iguais)
+const GMAX = 10;   // limite dos três ganhos (igual ao do inversor)
+const GR = { Kp: [0.1, GMAX, 0.05], Ki: [0, GMAX, 0.05], Kd: [0, GMAX, 0.01] };
+function setGains(kp, ki, kd) {
+  S.kp = kp; S.ki = ki; S.kd = kd;
+  document.querySelectorAll('[data-g]').forEach(i => { if (document.activeElement !== i || i.type === 'range') i.value = { Kp: kp, Ki: ki, Kd: kd }[i.dataset.g]; });
+  document.querySelectorAll('.chips').forEach(box => [...box.children].forEach((c, i) => { const p = PRESETS[i]; c.classList.toggle('on', Math.abs(p[0] - kp) < 1e-6 && Math.abs(p[1] - ki) < 1e-6 && Math.abs(p[2] - kd) < 1e-6); }));
+}
+document.querySelectorAll('.gains').forEach(box => {
+  for (const k in GR) {
+    const d = document.createElement('div'); d.className = 'gain';
+    d.innerHTML = '<b>' + k + '</b><input type="range" data-g="' + k + '" min="' + GR[k][0] + '" max="' + GR[k][1] + '" step="' + GR[k][2] + '"><input type="number" data-g="' + k + '" min="0" max="' + GMAX + '" step="' + GR[k][2] + '">';
+    d.querySelectorAll('input').forEach(i => i.addEventListener('input', () => { let v = parseFloat(i.value); if (!isFinite(v) || v < 0) return; if (v > GMAX) { v = GMAX; i.value = GMAX; } const g = { Kp: S.kp, Ki: S.ki, Kd: S.kd }; g[k] = v; setGains(g.Kp, g.Ki, g.Kd); }));
+    box.appendChild(d);
+  }
+});
+document.querySelectorAll('.chips').forEach(box => PRESETS.forEach((p, i) => { const c = document.createElement('button'); c.className = 'chip'; c.textContent = 'Ensaio ' + (i + 1); c.title = 'Kp ' + p[0] + ' · Ki ' + p[1] + ' · Kd ' + p[2]; c.onclick = () => setGains(...p); box.appendChild(c); }));
+
+function setModChart(m) {
+  S.modChart = m; document.querySelectorAll('#segMod button').forEach(b => b.classList.toggle('on', b.dataset.m === m));
+  $('boxResp').classList.toggle('hide', m !== 'resp'); $('boxRL').classList.toggle('hide', m !== 'rl'); render();
+}
+$('segMod').addEventListener('click', e => { if (e.target.dataset.m) setModChart(e.target.dataset.m); });
+$('segView').addEventListener('click', e => { if (e.target.dataset.v) setView(e.target.dataset.v); });
+$('bConn').onclick = () => conectar(); $('bDisc').onclick = disconnect; $('bDemo').onclick = toggleDemo;
+$('bGo').onclick = ativarAuto; $('bBack').onclick = voltarManual; $('bKeep').onclick = guardarEnsaio;
+$('bMinus').onclick = () => { if (S.t0 != null) S.t0 = Math.max(0, S.t0 - 0.5); };
+$('bPlus').onclick = () => { if (S.t0 != null) S.t0 += 0.5; };
+$('bFile').onclick = () => { const a = parseFloat($('fT0').value), b = parseFloat($('fT1').value); if (!isFinite(a)) return; S.snap = null; S.t0 = a; S.t1 = isFinite(b) && b > a ? b : (D.t.length ? D.t[D.t.length - 1] : a); setView('merged'); $('win').value = 't0'; };
+$('bReset').onclick = () => { if (!D.t.length || confirm('Apagar as duas curvas e começar do zero?\n(Se quiser guardar este ensaio, cancele e clique em Baixar CSV antes.)')) { clearData(); setView('split'); $('win').value = '120'; $('segMsg').textContent = ''; } };
+document.addEventListener('keydown', e => {
+  if (e.code !== 'Space' || e.repeat || S.page !== 'pgEnsaio' || !$('dlgBack').classList.contains('hide')) return;
+  e.preventDefault(); if (document.activeElement) document.activeElement.blur(); ativarAuto();
+}, true);
+document.querySelectorAll('canvas').forEach(cv => { cv.addEventListener('mousemove', e => cv._mx = e.offsetX); cv.addEventListener('mouseleave', () => cv._mx = null); });
+
+function download(name, blob) { const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = name; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 2000); }
+const stamp = () => new Date().toISOString().slice(0, 19).replace(/[:T]/g, '-');
+$('bCsv').onclick = () => {
+  let s = 'tempo_s,setpoint_rpm,rpm,modelo_rpm\n';
+  const fim = S.t1 != null ? S.t1 : Infinity;
+  for (let i = 0; i < D.t.length; i++) s += D.t[i].toFixed(3) + ',' + D.sp[i] + ',' + D.rpm[i] + ',' + (S.t0 != null && D.t[i] >= S.t0 && D.t[i] <= fim ? modeloEm(D.t[i] - S.t0).toFixed(2) : '') + '\n';
+  download('dados_' + stamp() + '.csv', new Blob([s], { type: 'text/csv' }));
+};
+document.querySelectorAll('[data-png]').forEach(b => b.onclick = () => $(b.dataset.png).toBlob(bl => download('grafico_' + stamp() + '.png', bl)));
+$('bLoad').onclick = () => $('file').click();
+$('file').onchange = async e => {
+  const f = e.target.files[0]; if (!f) return; e.target.value = '';
+  const rows = (await f.text()).replace(/^﻿/, '').split(/\r?\n/).filter(l => l.trim());
+  const sep = rows[0].includes(';') ? ';' : ',', hd = rows[0].split(sep).map(s => s.trim().toLowerCase());
+  const it = hd.indexOf('tempo_s'), ir = hd.indexOf('rpm'), is = hd.indexOf('setpoint_rpm');
+  if (it < 0 || ir < 0) { alert('O CSV precisa ter as colunas tempo_s e rpm.'); return; }
+  if (S.connected) await disconnect(); if (S.demo) toggleDemo();
+  clearData(); S.tStart = null;
+  let pulados = 0;
+  for (let i = 1; i < rows.length; i++) {
+    const c = rows[i].split(sep), t = parseFloat(c[it]), r = parseFloat(c[ir]); if (!isFinite(t) || !isFinite(r)) continue;
+    if (D.t.length && t <= D.t[D.t.length - 1]) { pulados++; continue; }      // tempo que volta atrás: outra sessão no mesmo arquivo
+    D.t.push(t); D.rpm.push(r); D.sp.push(is >= 0 && isFinite(parseFloat(c[is])) ? parseFloat(c[is]) : num('setp'));
+  }
+  S.fromFile = true; $('win').value = 'all'; $('fileRow').classList.remove('hide');
+  if (pulados) alert(pulados + ' linha(s) com o tempo voltando atrás foram ignoradas (o arquivo parece ter mais de uma sessão).');
+};
+
+/* ===================== PONTE: editar, compilar e gravar o código do Arduino ===================== */
+const lsGet = k => { try { return localStorage.getItem(k) || ''; } catch (e) { return ''; } };
+const lsSet = (k, v) => { try { localStorage.setItem(k, v); } catch (e) {} };
+async function api(path, body) {
+  const r = await fetch(path, body !== undefined ? { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) } : {});
+  return r.json();
+}
+function brLog(t) { $('brLog').textContent = t; $('brLog').scrollTop = 1e6; }
+
+/* ---- editor com cores (sem bibliotecas: funciona sem internet) ---- */
+const KW = new Set('if else for while do switch case default break continue return goto'.split(' '));
+const TY = new Set('void int long short char float double bool boolean byte word unsigned signed const static volatile struct class enum typedef union sizeof true false NULL nullptr String size_t uint8_t uint16_t uint32_t int8_t int16_t int32_t auto public private protected template typename new delete this extern inline register'.split(' '));
+const AR = new Set('pinMode digitalWrite digitalRead analogRead analogWrite analogReference delay delayMicroseconds millis micros attachInterrupt detachInterrupt digitalPinToInterrupt noInterrupts interrupts Serial Wire SPI EEPROM Servo setup loop map constrain min max abs sq sqrt pow sin cos tan random randomSeed tone noTone pulseIn shiftIn shiftOut bitRead bitWrite bitSet bitClear lowByte highByte F'.split(' '));
+const TK = new RegExp([
+  '(\\/\\*[\\s\\S]*?(?:\\*\\/|(?![\\s\\S])))',                              // 1 comentário de bloco
+  '(\\/\\/[^\\n]*)',                                                         // 2 comentário de linha
+  '(^[ \\t]*#[ \\t]*[a-z]+(?:[ \\t]*<[^>\\n]*>)?)',                          // 3 #include, #define...
+  '("(?:\\\\.|[^"\\\\\\n])*"?|\'(?:\\\\.|[^\'\\\\\\n])*\'?)',                // 4 texto
+  '(\\b(?:0[xX][0-9a-fA-F]+|0[bB][01]+|\\d+\\.?\\d*(?:[eE][+-]?\\d+)?)[uUlLfF]*\\b|\\.\\d+[fF]?)',  // 5 número
+  '([A-Za-z_]\\w*)'                                                          // 6 palavra
+].join('|'), 'gm');
+const CHAMADA = /\s*\(/y;
+const esc = t => t.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+function colorir(src) {
+  let out = '', ult = 0, m; TK.lastIndex = 0;
+  while ((m = TK.exec(src)) !== null) {
+    if (m[0] === '') { TK.lastIndex++; continue; }
+    out += esc(src.slice(ult, m.index)); ult = m.index + m[0].length;
+    let c = null;
+    if (m[1] !== undefined || m[2] !== undefined) c = 'tk-c';
+    else if (m[3] !== undefined) c = 'tk-p';
+    else if (m[4] !== undefined) c = 'tk-s';
+    else if (m[5] !== undefined) c = 'tk-n';
+    else {
+      const w = m[6]; CHAMADA.lastIndex = ult;
+      c = KW.has(w) ? 'tk-k' : TY.has(w) ? 'tk-t' : AR.has(w) ? 'tk-b' : CHAMADA.test(src) ? 'tk-f' : (/^[A-Z][A-Z0-9_]+$/.test(w) || /^A[0-7]$/.test(w)) ? 'tk-u' : null;
+    }
+    out += c ? '<span class="' + c + '">' + esc(m[0]) + '</span>' : esc(m[0]);
+  }
+  return out + esc(src.slice(ult));
+}
+const EDIT = $('code'), HL = $('hl');
+function sincroniza() { HL.scrollTop = EDIT.scrollTop; HL.scrollLeft = EDIT.scrollLeft; }
+function pintar() { HL.firstChild.innerHTML = colorir(EDIT.value) + '\n'; sincroniza(); }
+EDIT.addEventListener('input', pintar); EDIT.addEventListener('scroll', sincroniza);
+EDIT.addEventListener('keydown', e => {
+  if (e.key === 'Tab') { e.preventDefault(); EDIT.setRangeText('  ', EDIT.selectionStart, EDIT.selectionEnd, 'end'); pintar(); }
+  else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 's') { e.preventDefault(); if (!$('bSave').disabled) $('bSave').click(); }
+});
+
+/* ---- porta e placa ---- */
+async function atualizarPortas(forcar) {
+  if (!BR.ok) return; const sel = $('porta'); if (!forcar && document.activeElement === sel) return;
+  let r; try { r = await api('/api/portas'); } catch (e) { return; }
+  const antes = sel.value; sel.innerHTML = '';
+  if (!r.portas.length) sel.add(new Option('nenhuma porta encontrada', ''));
+  else for (const p of r.portas) sel.add(new Option(p.porta + (p.nome ? ' — ' + p.nome : ''), p.porta));
+  const quer = [antes, lsGet('cfw300_porta')].find(v => v && r.portas.some(p => p.porta === v)); if (quer) sel.value = quer;
+}
+$('porta').onchange = () => lsSet('cfw300_porta', $('porta').value);
+$('bPortas').onclick = () => atualizarPortas(true);
+const placaEscolhida = () => $('placa').value === 'outra' ? $('placaTxt').value.trim() : $('placa').value;
+$('placa').onchange = () => { $('placaTxt').classList.toggle('hide', $('placa').value !== 'outra'); lsSet('cfw300_placa', $('placa').value); };
+$('placaTxt').onchange = () => lsSet('cfw300_placaTxt', $('placaTxt').value);
+{ const p = lsGet('cfw300_placa'); if ([...$('placa').options].some(o => o.value === p)) { $('placa').value = p; $('placaTxt').value = lsGet('cfw300_placaTxt'); $('placaTxt').classList.toggle('hide', p !== 'outra'); } }
+
+async function brInit() {
+  if (!/^http/.test(location.protocol)) return;
+  try {
+    const s = await api('/api/status'); if (!s || !s.ponte) return;
+    BR.ok = true; BR.serie = !!s.serie_ok; $('brFile').textContent = s.sketch || '';
+    $('porta').classList.remove('hide'); $('bPortas').classList.remove('hide');
+    $('porta').title = BR.serie ? 'Porta do Arduino' : 'Porta usada para GRAVAR o código. A leitura do sensor usa a janela de seleção do Chrome.';
+    await atualizarPortas(true);
+    if (BR.serie) { $('warn').style.display = 'none'; $('bConn').disabled = false; setInterval(() => { if (!S.connected) atualizarPortas(false); }, 3000); }
+    $('brMsg').className = 'hint ' + (s.cli ? 'ok' : 'bad');
+    $('brMsg').textContent = (s.cli ? 'Ponte ligada. Compilador encontrado. Cada gravação guarda uma cópia do código na pasta "versoes".' : 'Ponte ligada, mas o compilador (arduino-cli) não foi encontrado. Veja o arquivo ponte_log.txt na pasta do painel.')
+      + (BR.serie ? '' : ' Este Python não tem o pyserial: a leitura do sensor usa a janela de seleção do Chrome.');
+    sincronizarBiblioteca();
+    const c = await api('/api/codigo'); EDIT.value = c.codigo || ''; EDIT.disabled = false; pintar();
+    $('bSave').disabled = false; $('bVerify').disabled = $('bUpload').disabled = !s.cli;
+    fetch('/api/ping').catch(() => {}); setInterval(() => fetch('/api/ping').catch(() => {}), 10000);
+    if (BR.serie && s.serie && s.serie.quer) {                       // a página foi recarregada com a porta ainda aberta
+      if ([...$('porta').options].some(o => o.value === s.serie.porta)) $('porta').value = s.serie.porta;
+      if ([...$('baud').options].some(o => o.value == s.serie.baud)) $('baud').value = s.serie.baud;
+      seqLido = s.serie.ultimo; connectPonte(true);
+    }
+  } catch (e) {}
+}
+async function brGravar(gravar) {
+  const viaChrome = S.connected && S.via === 'webserial';
+  for (const b of ['bSave', 'bVerify', 'bUpload']) $(b).disabled = true;
+  try {
+    if (gravar && viaChrome) { brLog('Soltando a porta serial…'); await disconnect(); await sleep(400); }
+    brLog(gravar ? 'Compilando e gravando… (a primeira vez demora mais)' : 'Compilando…');
+    const r = await api('/api/gravar', { codigo: EDIT.value, porta: $('porta').value, placa: placaEscolhida(), gravar });
+    brLog((r.ok ? (gravar ? '✔ Gravado no Arduino.\n\n' : '✔ Compilou sem erros.\n\n') : '✖ Não deu certo.\n\n') + (r.log || ''));
+    if (gravar && viaChrome && lastPort) { await sleep(1500); connectWS(lastPort); }
+  } catch (e) { brLog('A ponte não respondeu. Feche esta aba e abra de novo pelo Abrir painel.bat.\n' + e); }
+  for (const b of ['bSave', 'bVerify', 'bUpload']) $(b).disabled = false;
+}
+$('bSave').onclick = async () => { try { const r = await api('/api/codigo', { codigo: EDIT.value }); brLog(r.ok ? '✔ Salvo em ' + r.arquivo : '✖ ' + (r.log || 'erro ao salvar')); } catch (e) { brLog('A ponte não respondeu.\n' + e); } };
+$('bVerify').onclick = () => brGravar(false);
+$('bUpload').onclick = () => brGravar(true);
+
+/* ===================== CAIXA DO ENSAIO (salvar / ver) ===================== */
+const DLG = { modo: null, seg: null, w: null, px: null, py: null };
+const fmtG = v => String(Math.round(v * 1000) / 1000);
+const cargaDe = g => (g.carga === 'sem' ? 'sem carga' : g.carga === 'com' ? 'com carga' : '') + (g.cargaTxt ? (g.carga ? ' (' + g.cargaTxt + ')' : g.cargaTxt) : '');
+const dataDe = g => g.quando ? new Date(g.quando).toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' }) : '';
+
+function abrirDlg(modo, seg) {
+  DLG.modo = modo; DLG.seg = seg; const w = DLG.w = Object.assign({}, seg), novo = modo === 'novo';
+  w.carga = w.carga || ''; w.cargaTxt = w.cargaTxt || ''; w.nota = w.nota || ''; if (w.usar === undefined) w.usar = true;
+  $('dlgTit').textContent = novo ? 'Salvar ensaio' : 'Ensaio salvo';
+  $('dTitulo').value = w.nome; $('dKp').value = w.kp; $('dKi').value = w.ki; $('dKd').value = w.kd; $('dIni').value = Math.round(w.ini * 10) / 10; $('dSp').value = Math.round(w.sp * 10) / 10;
+  $('dCarga').value = w.carga; $('dCargaTxt').value = w.cargaTxt; $('dNota').value = w.nota; $('dNoModelo').checked = novo ? true : noModelo(w);
+  $('dSalvar').textContent = novo ? 'Salvar ensaio' : 'Salvar alterações'; $('dCancel').textContent = novo ? 'Cancelar' : 'Fechar';
+  $('dApagar').classList.toggle('hide', novo); $('dModelo').classList.toggle('hide', novo);
+  $('dlgBack').classList.remove('hide'); dlgAtualizar();
+  setTimeout(() => { $('dTitulo').focus(); if (novo) $('dTitulo').select(); }, 30);
+}
+function fecharDlg() { $('dlgBack').classList.add('hide'); DLG.w = null; DLG.seg = null; }
+function dlgLer() {
+  const w = DLG.w, n = (id, ant, max) => { const v = parseFloat($(id).value); return isFinite(v) && v >= 0 ? (max ? Math.min(max, v) : v) : ant; };
+  w.nome = $('dTitulo').value.trim() || w.nome; w.kp = n('dKp', w.kp, GMAX); w.ki = n('dKi', w.ki, GMAX); w.kd = n('dKd', w.kd, GMAX);
+  w.ini = n('dIni', w.ini); w.sp = n('dSp', w.sp); w.carga = $('dCarga').value; w.cargaTxt = $('dCargaTxt').value.trim(); w.nota = $('dNota').value; w.naEstimacao = $('dNoModelo').checked;
+}
+function dlgAtualizar() {          // recalcula medidas, modelo e erro com o que está nos campos
+  const w = DLG.w, E = medidasDe(w.t, w.rpm, w.ini, w.sp), T = w.t[w.t.length - 1];
+  const campo = (id, man, auto, fmt) => { const el = $(id); el.classList.toggle('man', man !== undefined && man !== null); if (document.activeElement === el) return; const v = man !== undefined && man !== null ? man : auto; el.value = v === null || v === undefined ? '—' : fmt(v); };
+  campo('dMp', w.mpMan, E ? E.mp : null, v => v.toFixed(1));
+  campo('dTs', w.tsMan, E ? (E.ts === 'fora' ? 'fora' : E.ts) : null, v => v === 'fora' ? 'não' : v.toFixed(1));
+  $('dTp').textContent = E && E.tp != null ? E.tp.toFixed(1) : '—';
+  $('dDur').textContent = T.toFixed(1); $('dErr').textContent = Math.min(9999, erroEnsaio(w, plantaDe(w, PLANT, CARGA_F))).toFixed(1) + ' rpm';
+  const y = respostaDegrau(w.kp, w.ki, w.kd, T + 0.2, SIM_DT, plantaDe(w, PLANT, CARGA_F)), m = y.length, px = new Float64Array(m), py = new Float64Array(m);
+  for (let i = 0; i < m; i++) { px[i] = i * SIM_DT; py[i] = w.ini + (w.sp - w.ini) * y[i]; }
+  DLG.px = px; DLG.py = py;
+}
+function dlgDesenhar() {
+  const w = DLG.w; if (!w || !DLG.px) return; const T = Math.max(1, w.t[w.t.length - 1]), band = Math.abs(w.sp - w.ini) * 0.02;
+  drawChart($('cDlg'), { xmin: 0, xmax: T, ymode: 'auto', xlabel: 'Tempo após a troca para Automático (s)', include: [w.ini, w.sp],
+    series: [{ x: [0, T], y: [w.sp, w.sp], n: 2, color: C.sp, width: 1.4, dash: [6, 5] },
+             { x: DLG.px, y: DLG.py, n: DLG.px.length, color: C.sim, width: 2, label: 'modelo', clip: true },
+             { x: w.t, y: w.rpm, n: w.t.length, color: C.meas, width: 1.8, label: 'medida' }],
+    bands: [{ y0: w.sp - band, y1: w.sp + band, color: 'rgba(61,220,151,.13)' }] });
+}
+$('dlgBack').addEventListener('input', e => { if (!DLG.w || e.target.id === 'dMp' || e.target.id === 'dTs') return; dlgLer(); dlgAtualizar(); });
+$('dMp').onchange = () => { if (!DLG.w) return; DLG.w.mpMan = parseManual($('dMp').value, false); dlgAtualizar(); };
+$('dTs').onchange = () => { if (!DLG.w) return; DLG.w.tsMan = parseManual($('dTs').value, true); dlgAtualizar(); };
+$('dCancel').onclick = fecharDlg;
+$('dlgBack').addEventListener('mousedown', e => { if (e.target === $('dlgBack') && DLG.modo === 'ver') fecharDlg(); });
+document.addEventListener('keydown', e => { if (e.key === 'Escape' && DLG.w) fecharDlg(); });
+$('dSalvar').onclick = () => {
+  dlgLer(); const w = DLG.w; if (!w.nome) w.nome = 'Ensaio ' + (MODEL.segs.length + 1);
+  if (DLG.modo === 'novo') {
+    for (const k of ['mpMan', 'tsMan']) if (w[k] === undefined || w[k] === null) delete w[k];
+    w.id = Date.now(); w.quando = w.id; w.usar = true; MODEL.segs.push(w);
+    const el = $('segMsg'); el.className = 'hint ok'; el.textContent = '"' + w.nome + '" salvo (' + w.t[w.t.length - 1].toFixed(0) + ' s, Kp ' + fmtG(w.kp) + ' · Ki ' + fmtG(w.ki) + ' · Kd ' + fmtG(w.kd) + (cargaDe(w) ? ', ' + cargaDe(w) : '') + '). ' + (w.naEstimacao ? 'Ele já está na aba Modelo e na Galeria de ensaios.' : 'Ele está na Galeria de ensaios; abra-o lá para mandar para a aba Modelo.');
+  } else {
+    const g = DLG.seg; Object.assign(g, w);
+    for (const k of ['mpMan', 'tsMan']) if (w[k] === undefined || w[k] === null) delete g[k];
+  }
+  salvarModelo(); renderSegs(); if (S.page === 'pgGaleria') montarGaleria(); fecharDlg();
+};
+$('dApagar').onclick = () => {
+  const g = DLG.seg; if (!g || !confirm('Apagar "' + g.nome + '" para sempre?')) return;
+  MODEL.segs = MODEL.segs.filter(x => x !== g); if (S.verSeg === g.id) S.verSeg = null;
+  salvarModelo(); renderSegs(); montarGaleria(); fecharDlg();
+};
+$('dModelo').onclick = () => { const g = DLG.seg; if (!g) return; dlgLer(); Object.assign(g, DLG.w); S.verSeg = g.id; setGains(g.kp, g.ki, g.kd); setCargaSim(g.carga === 'com'); salvarModelo(); fecharDlg(); setPage('pgModelo'); };
+
+/* ===================== GALERIA DE ENSAIOS ===================== */
+let galItens = [], galW = 0;
+function miniatura(cv, g) {
+  const P = prep(cv); if (!P) return; const { g: x, w, h } = P, T = Math.max(1, g.t[g.t.length - 1]);
+  const L = 8, R = 8, Tp = 8, B = 18, pw = w - L - R, ph = h - Tp - B;
+  let lo = Math.min(g.ini, g.sp), hi = Math.max(g.ini, g.sp);
+  for (const v of g.rpm) { if (v < lo) lo = v; if (v > hi) hi = v; }
+  const pad = (hi - lo) * 0.1 || 10; lo -= pad; hi += pad;
+  const X = t => L + t / T * pw, Y = v => Tp + (1 - (v - lo) / (hi - lo)) * ph;
+  x.strokeStyle = C.grid; x.lineWidth = 1;
+  for (let i = 0; i <= 3; i++) { const py = Math.round(Tp + ph * i / 3) + .5; x.beginPath(); x.moveTo(L, py); x.lineTo(L + pw, py); x.stroke(); }
+  x.save(); x.beginPath(); x.rect(L, Tp, pw, ph); x.clip();
+  const band = Math.abs(g.sp - g.ini) * 0.02; x.fillStyle = 'rgba(61,220,151,.12)'; x.fillRect(L, Y(g.sp + band), pw, Y(g.sp - band) - Y(g.sp + band));
+  x.strokeStyle = C.sp; x.lineWidth = 1; x.setLineDash([5, 4]); x.beginPath(); x.moveTo(L, Y(g.sp)); x.lineTo(L + pw, Y(g.sp)); x.stroke(); x.setLineDash([]);
+  const y = respostaDegrau(g.kp, g.ki, g.kd, T + 0.2, 0.1, plantaDe(g, PLANT, CARGA_F));
+  x.strokeStyle = C.sim; x.globalAlpha = 0.75; x.lineWidth = 1.4; x.beginPath();
+  for (let i = 0; i < y.length; i++) { const px = X(i * 0.1), py = Y(g.ini + (g.sp - g.ini) * y[i]); i ? x.lineTo(px, py) : x.moveTo(px, py); } x.stroke(); x.globalAlpha = 1;
+  x.strokeStyle = C.meas; x.lineWidth = 1.8; x.lineJoin = 'round'; x.beginPath();
+  for (let i = 0; i < g.t.length; i++) { const px = X(g.t[i]), py = Y(g.rpm[i]); i ? x.lineTo(px, py) : x.moveTo(px, py); } x.stroke();
+  x.restore();
+  x.fillStyle = C.text; x.font = '10.5px ui-monospace,Consolas,monospace'; x.textBaseline = 'alphabetic';
+  x.textAlign = 'left'; x.fillText('0 s', L, h - 5); x.textAlign = 'right'; x.fillText(T.toFixed(0) + ' s', w - R, h - 5);
+  x.textAlign = 'center'; x.fillText(Math.round(g.ini) + ' → ' + Math.round(g.sp) + ' rpm', w / 2, h - 5);
+}
+function resumoEnsaio(g) { return 'Kp ' + fmtG(g.kp) + ' · Ki ' + fmtG(g.ki) + ' · Kd ' + fmtG(g.kd); }
+function montarGaleria() {
+  const filtro = $('galFiltro').value, box = $('gal'); box.innerHTML = ''; galItens = [];
+  const lista = MODEL.segs.filter(g => !filtro || (filtro === 'nd' ? !g.carga : g.carga === filtro)).sort((a, b) => (b.quando || b.id || 0) - (a.quando || a.id || 0));
+  $('galN').textContent = 'Galeria de ensaios · ' + (filtro ? lista.length + ' de ' + MODEL.segs.length : MODEL.segs.length);
+  if (!lista.length) {
+    const p = document.createElement('p'); p.className = 'hint';
+    p.textContent = MODEL.segs.length ? 'Nenhum ensaio com esse filtro.' : 'Nenhum ensaio salvo ainda. Na aba Ensaio, faça um teste e clique em "Salvar ensaio" para guardar o primeiro.';
+    box.appendChild(p); return;
+  }
+  for (const g of lista) {
+    const b = document.createElement('button'); b.className = 'gcard';
+    b.innerHTML = '<canvas></canvas><div class="tt"></div><div class="st"></div><div class="st2"></div>';
+    b.querySelector('.tt').textContent = g.nome; b.querySelector('.st').textContent = resumoEnsaio(g);
+    b.querySelector('.st2').textContent = [cargaDe(g) || 'carga não informada', dataDe(g), g.nota ? 'com nota' : '', noModelo(g) ? (g.usar ? 'na estimativa' : 'no Modelo, desmarcado') : 'só na galeria'].filter(Boolean).join(' · ');
+    b.title = g.nome + (g.nota ? '\n' + g.nota : ''); b.onclick = () => abrirDlg('ver', g);
+    box.appendChild(b); galItens.push({ cv: b.firstChild, g });
+  }
+  desenharGaleria();
+}
+function desenharGaleria() { for (const it of galItens) miniatura(it.cv, it.g); galW = galItens.length ? galItens[0].cv.clientWidth : 0; }
+function galeriaTick() { if (galItens.length && galItens[0].cv.clientWidth !== galW) desenharGaleria(); }
+$('galFiltro').onchange = montarGaleria;
+document.querySelectorAll('[data-marca]').forEach(b => b.onclick = () => {
+  const m = b.dataset.marca; MODEL.segs.filter(noModelo).forEach(g => { g.usar = m === 'todos' ? true : m === 'nenhum' ? false : g.carga === m; }); salvarModelo(); renderSegs();
+});
+$('bExp').onclick = () => {
+  if (!MODEL.segs.length) { $('galMsg').textContent = 'Não há ensaios para exportar.'; return; }
+  download('ensaios_' + stamp() + '.json', new Blob([JSON.stringify(dadosModelo())], { type: 'application/json' })); $('galMsg').textContent = MODEL.segs.length + ' ensaio(s) exportado(s).';
+};
+$('bImp').onclick = () => $('fImp').click();
+$('fImp').onchange = async () => {
+  const f = $('fImp').files[0]; $('fImp').value = ''; if (!f) return;
+  try {
+    const d = JSON.parse(await f.text()); if (!d || !Array.isArray(d.segs)) throw 0;
+    const tem = new Set(MODEL.segs.map(g => g.id)); let n = 0;
+    for (const g of d.segs) if (g && Array.isArray(g.t) && Array.isArray(g.rpm) && g.t.length > 2 && !tem.has(g.id)) { MODEL.segs.push(g); tem.add(g.id); n++; }
+    salvarModelo(); renderSegs(); montarGaleria(); $('galMsg').textContent = n + ' ensaio(s) importado(s)' + (d.segs.length - n ? ' (' + (d.segs.length - n) + ' já existiam).' : '.');
+  } catch (e) { $('galMsg').textContent = 'Esse arquivo não parece ser de ensaios exportados por este painel.'; }
+};
+
+/* ===================== ENSAIOS EM ARQUIVO (pela ponte) ===================== */
+function aplicarDados(f) {
+  adotarDados(f); MODEL.anterior = null;
+  try { localStorage.setItem('cfw300_modelo', JSON.stringify(dadosModelo())); } catch (e) {}
+  mostrarPlanta(); renderSegs(); if (S.page === 'pgGaleria') montarGaleria();
+}
+window.addEventListener('storage', e => {          // outra aba do painel salvou: a mais recente vale (evita uma aba velha desfazer o trabalho da outra)
+  if (e.key !== 'cfw300_modelo' || !e.newValue) return;
+  try { const m = JSON.parse(e.newValue); if ((m.salvoEm || 0) > (MODEL.salvoEm || 0)) aplicarDados(m); } catch (err) {}
+});
+async function sincronizarBiblioteca() {          // o arquivo e o navegador guardam a mesma coisa; vale o mais recente
+  let r; try { r = await api('/api/biblioteca'); } catch (e) { return; }
+  const f = r && r.dados, local = MODEL.salvoEm || 0, temLocal = MODEL.segs.length > 0 || MODEL.origem !== 'professor';
+  if (f && Array.isArray(f.segs) && (f.salvoEm || 0) > local) { aplicarDados(f); $('galMsg').textContent = 'Ensaios carregados do arquivo ' + (r.arquivo || '').split(/[\\/]/).pop() + '.'; }
+  else if (temLocal && (!f || local > (f.salvoEm || 0))) enviarArquivo();
+}
+
+/* ===================== CONDIÇÃO DE CARGA (qual planta o modelo mostra) ===================== */
+function setCargaSim(com) {
+  SIM_COM_CARGA = !!com;
+  document.querySelectorAll('.cargaSel button').forEach(b => b.classList.toggle('on', (b.dataset.c === 'com') === SIM_COM_CARGA));
+  render();
+}
+document.querySelectorAll('.cargaSel').forEach(box => {
+  box.innerHTML = '<label class="f">Condição de carga</label><div class="seg"><button data-c="sem" class="on">Sem carga</button><button data-c="com">Com carga</button></div>';
+  box.title = 'Define qual planta o modelo usa nas curvas simuladas. Ao salvar um ensaio, essa condição vem anotada nele.';
+  box.querySelectorAll('button').forEach(b => b.onclick = () => setCargaSim(b.dataset.c === 'com'));
+});
+
+/* ===================== INÍCIO ===================== */
+if (!('serial' in navigator)) { $('warn').style.display = 'block'; $('bConn').disabled = true; }
+carregarModelo(); setGains(S.kp, S.ki, S.kd); setView('split'); mostrarPlanta(); renderSegs(); brInit();
+montarCampos(['P', 'J', 'M', 'F']);       // valores padrão do controle_v3, até o Arduino responder
+for (const inp of $('cfgFields').querySelectorAll('input')) inp.value = DEMO_PADRAO[inp.dataset.k];
+$('aStat').textContent = 'Valores padrão do controle_v3.ino. Conecte o Arduino para ler os que estão nele de verdade.';
+if (location.hash === '#demo') toggleDemo();
+setInterval(render, 100); render();
+</script>
+</body>
+</html>

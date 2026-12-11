@@ -1,0 +1,4 @@
+ponte_log.txt
+*.bak
+*.tmp
+__pycache__/
